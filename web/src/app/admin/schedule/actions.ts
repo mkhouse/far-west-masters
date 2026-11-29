@@ -16,6 +16,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireAppUser } from '@/lib/auth'
+import { fetchAll } from '@/lib/fetch-all'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { parseSchedule } from '@/lib/schedule-parse'
 import {
@@ -74,17 +75,21 @@ export async function existingRacesFor(seasonId: string): Promise<ExistingRace[]
   // Which of them have results. One query rather than one per race, and it decides
   // whether a change is applied or held for a decision — so it is worth getting from
   // the database rather than inferring from the race's status.
-  const { data: withResults } = await db
-    .from('results')
-    .select('race_id')
-    .in(
-      'race_id',
-      races.map((r) => r.id)
-    )
-
-  const hasResults = new Set(
-    ((withResults ?? []) as unknown as Array<{ race_id: string }>).map((r) => r.race_id)
+  // Paged: a full season is more rows than one request returns, and a race whose
+  // rows fell past the cap would look as if it had none — and be overwritten.
+  const withResults = await fetchAll<{ race_id: string }>((from, to) =>
+    db
+      .from('results')
+      .select('race_id')
+      .in(
+        'race_id',
+        races.map((r) => r.id)
+      )
+      .order('id')
+      .range(from, to)
   )
+
+  const hasResults = new Set(withResults.map((r) => r.race_id))
 
   return races.map((r) => ({
     id: r.id,

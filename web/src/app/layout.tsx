@@ -17,6 +17,9 @@ export const metadata: Metadata = {
   title: "Far West Masters",
   description:
     "Member messaging and race results for the Far West Masters ski racing series.",
+  // The officer app's icon. The public pages set their own: results/layout.tsx and
+  // opt-in/page.tsx. Not an app/favicon.ico: a file there overrides all of these.
+  icons: { icon: "/icons/admin.svg" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

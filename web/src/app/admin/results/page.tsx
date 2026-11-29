@@ -11,6 +11,7 @@
 
 import Link from 'next/link'
 import { requireAppUser } from '@/lib/auth'
+import { fetchAll } from '@/lib/fetch-all'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { pacificDate } from '@/lib/race-weekends'
 import { ResultsImport } from './results-import'
@@ -43,18 +44,22 @@ export default async function ResultsPage() {
     live_timing_id: number | null
   }>
 
-  // How many rows of each kind each race already has, in one query.
-  const { data: existing } = races.length
-    ? await db
-        .from('results')
-        .select('race_id, status')
-        .in(
-          'race_id',
-          races.map((r) => r.id)
-        )
-    : { data: [] }
+  // How many rows of each kind each race already has, paged.
+  const existing = races.length
+    ? await fetchAll<{ race_id: string; status: 'preliminary' | 'official' }>((from, to) =>
+        db
+          .from('results')
+          .select('race_id, status')
+          .in(
+            'race_id',
+            races.map((r) => r.id)
+          )
+          .order('id')
+          .range(from, to)
+      )
+    : []
   const counts = new Map<string, { preliminary: number; official: number }>()
-  for (const r of (existing ?? []) as Array<{ race_id: string; status: 'preliminary' | 'official' }>) {
+  for (const r of existing) {
     const c = counts.get(r.race_id) ?? { preliminary: 0, official: 0 }
     c[r.status]++
     counts.set(r.race_id, c)

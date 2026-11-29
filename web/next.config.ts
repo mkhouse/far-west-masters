@@ -68,6 +68,9 @@ const nextConfig: NextConfig = {
           // ends with "optin". The two must stay in step; a test cannot see this
           // file, so changing one means changing the other.
           { type: "host", value: "[^.]*optin\\..*" },
+          // Not on the results host, where "/" IS the results. Same reason, and the
+          // same warning: this mirrors RESULTS_HOST in lib/hosts.ts.
+          { type: "host", value: "(fwm-results|results)\\..*" },
         ],
       },
     ];

@@ -23,6 +23,13 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { allowedOnOptInHost, isOptInHost } from '@/lib/opt-in-host'
+import {
+  OFFICER_ORIGIN,
+  isResultsHost,
+  isTwilioPath,
+  isVercelProductionHost,
+  routeOnResultsHost,
+} from '@/lib/hosts'
 
 /**
  * Paths that require a signed-in officer. Everything else is public.
@@ -76,6 +83,40 @@ export async function proxy(request: NextRequest) {
       root.search = ''
       return NextResponse.redirect(root)
     }
+  }
+
+  // --- the results host serves the public results and nothing else ---
+  //
+  // Same reasoning as the opt-in host: the officer tooling should not be reachable
+  // from an address handed to racers. The rules and their tests are in lib/hosts.ts.
+  // Returns before the session refresh below — nobody is ever signed in here.
+  if (isResultsHost(host)) {
+    const path = request.nextUrl.pathname
+    const route = routeOnResultsHost(path, request.nextUrl.searchParams.has('code'))
+    if (route.kind === 'sign-in') {
+      return NextResponse.redirect(new URL('/sign-in', OFFICER_ORIGIN))
+    }
+    if (route.kind === 'home') {
+      const home = request.nextUrl.clone()
+      home.pathname = '/results'
+      return NextResponse.rewrite(home)
+    }
+    if (route.kind === 'to-results') {
+      const results = request.nextUrl.clone()
+      results.pathname = '/results'
+      results.search = ''
+      return NextResponse.redirect(results)
+    }
+    return NextResponse.next({ request })
+  }
+
+  // --- Vercel's own address is not a second front door ---
+  //
+  // Exact hostname only, so preview deployments keep working.
+  if (isVercelProductionHost(host) && !isTwilioPath(request.nextUrl.pathname)) {
+    return NextResponse.redirect(
+      new URL(request.nextUrl.pathname + request.nextUrl.search, OFFICER_ORIGIN)
+    )
   }
 
   // --- rescue a sign-in code that arrived at the wrong path ---

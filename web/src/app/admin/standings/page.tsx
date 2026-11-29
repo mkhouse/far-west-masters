@@ -12,6 +12,7 @@
 
 import Link from 'next/link'
 import { requireAppUser } from '@/lib/auth'
+import { fetchAll } from '@/lib/fetch-all'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { bestNDrifted, bestNFor } from '@/lib/season-rules'
 import { RecalculateButton } from './recalculate-button'
@@ -86,26 +87,35 @@ export default async function StandingsPage() {
     status: string
   }>
 
-  const { data: standingRows } = await db
-    .from('standings')
-    .select(
-      'id, competitor_name, age_class, gender, is_open_class, total_points, starts, finishes, ' +
-        'class_rank, elected_open_mid_season, provisional, updated_at'
-    )
-    .eq('season_id', season.id)
-  const standings = (standingRows ?? []) as unknown as StandingRecord[]
+  const standings = await fetchAll<StandingRecord>((from, to) =>
+    db
+      .from('standings')
+      .select(
+        'id, competitor_name, age_class, gender, is_open_class, total_points, starts, finishes, ' +
+          'class_rank, elected_open_mid_season, provisional, updated_at'
+      )
+      .eq('season_id', season.id)
+      .order('id')
+      .range(from, to)
+  )
 
-  const { data: entryRows } = standings.length
-    ? await db
-        .from('standing_entries')
-        .select('standing_id, race_id, class_points, open_class_points, result, counted, publication')
-        .in(
-          'standing_id',
-          standings.map((s) => s.id)
-        )
-    : { data: [] }
+  // Paged, and by race rather than by standing: a full season has over 1,700
+  // entries, which is more than one request returns.
+  const entryRows = races.length
+    ? await fetchAll<EntryRecord>((from, to) =>
+        db
+          .from('standing_entries')
+          .select('standing_id, race_id, class_points, open_class_points, result, counted, publication')
+          .in(
+            'race_id',
+            races.map((r) => r.id)
+          )
+          .order('id')
+          .range(from, to)
+      )
+    : []
   const entries = new Map<string, Map<string, EntryRecord>>()
-  for (const e of (entryRows ?? []) as EntryRecord[]) {
+  for (const e of entryRows) {
     const m = entries.get(e.standing_id) ?? new Map<string, EntryRecord>()
     m.set(e.race_id, e)
     entries.set(e.standing_id, m)
@@ -113,7 +123,7 @@ export default async function StandingsPage() {
 
   // Which races are in the standings, and from what.
   const publicationOf = new Map<string, 'preliminary' | 'official'>()
-  for (const e of (entryRows ?? []) as EntryRecord[]) {
+  for (const e of entryRows) {
     if (e.publication) publicationOf.set(e.race_id, e.publication)
   }
   const scored = races.filter((r) => publicationOf.has(r.id))

@@ -16,6 +16,7 @@ import {
   type StandingsRace,
   type StandingsResult,
 } from '@fwm/results-engine/seasonStandings'
+import { fetchAll } from '@/lib/fetch-all'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 
 export interface ResultRecord {
@@ -163,21 +164,26 @@ export async function recalculateStandings(seasonId: string): Promise<RecalcResu
     .order('name')
   const raceList = (races ?? []) as Array<{ id: string }>
 
-  const { data: rows, error } = raceList.length
-    ? await db
-        .from('results')
-        .select(
-          'race_id, person_id, competitor_name, gender, age_class, is_open_class, total_seconds, ' +
-            'total_display, class_rank, class_points, open_rank, open_class_points, status'
-        )
-        .in(
-          'race_id',
-          raceList.map((r) => r.id)
-        )
-    : { data: [], error: null }
-  if (error) return { ok: false, error: error.message }
+  // Paged: a season of both publications is more rows than one request returns,
+  // and the rest would be missing without an error. See lib/fetch-all.ts.
+  const rows = raceList.length
+    ? await fetchAll<ResultRecord>((from, to) =>
+        db
+          .from('results')
+          .select(
+            'race_id, person_id, competitor_name, gender, age_class, is_open_class, total_seconds, ' +
+              'total_display, class_rank, class_points, open_rank, open_class_points, status'
+          )
+          .in(
+            'race_id',
+            raceList.map((r) => r.id)
+          )
+          .order('id')
+          .range(from, to)
+      )
+    : []
 
-  const input = standingsInput(raceList, (rows ?? []) as unknown as ResultRecord[])
+  const input = standingsInput(raceList, rows)
   const computed = seasonStandings(input.races, input.results, season.best_n)
   if (computed.problems.length) {
     return { ok: false, error: 'Standings were not recalculated.', problems: computed.problems }

@@ -12,7 +12,11 @@ export async function recalculate(
   await requireAppUser()
   const seasonId = String(formData.get('season_id') ?? '')
   if (!seasonId) return { ok: false, error: 'No season.' }
-  const result = await recalculateStandings(seasonId)
-  revalidatePath('/admin/standings')
-  return result
+  try {
+    const result = await recalculateStandings(seasonId)
+    revalidatePath('/admin/standings')
+    return result
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) }
+  }
 }

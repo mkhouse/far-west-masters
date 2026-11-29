@@ -255,9 +255,8 @@ hundredths only, and the ski area's file is the official source. An Open Class
 election made after the start list closed is not in live-timing either. The preview
 says both.
 
-Not built yet: showing preliminary results publicly, and overriding a
-disqualification a referee overturns before the official file arrives. Until they
-exist, nothing in the app shows imported results outside the preview.
+Not built yet: overriding a disqualification a referee overturns before the official
+file arrives.
 
 Roughly 85% of racers come through unchanged from preliminary to official. What
 moves is mostly the entry list, so when results are shown publicly, the banner
@@ -313,8 +312,6 @@ match merges two people's results.
 Open Class racers are stored as in the preliminary import: their real age class,
 taken from ACE's name suffix (`Hejna, Ethan (M01)`), with both results.
 
-Not built yet: recomputing season standings from these rows, and showing them
-publicly.
 
 ### Season standings
 
@@ -346,6 +343,28 @@ race marked as not counting, or a correction.
 points, and the next racer is placed two lower: tied for 2nd both score 80, and the
 next is 4th. Until 2026-11-28 the engine gave one of them the lower points; ACE has
 always done it this way.
+
+### The public results pages
+
+**https://fwm-results.mkinthehouse.com** shows the active season's races; each race
+page and the standings hang off it. No sign-in. Nothing needs publishing: the pages
+read the database on every visit, so a race appears as soon as its results are
+imported, marked preliminary until ACE's file is in.
+
+- **What the public can read** is fixed in the database by migration 0037: named
+  columns of seasons, races, results, standings and standing entries, through the
+  `anon` role. Not `races.notes`, not member ids, and no other table. A new column is
+  private until it is granted there. Never use the admin client in these pages.
+- **`noindex`** is set in `results/layout.tsx` until the results move to the club's own
+  domain.
+- **Icons:** `web/public/icons/results.png` (club), `icons/admin.svg` (gear, officer
+  app), `favicon.ico` (opt-in form). Do not add `app/favicon.ico`: it overrides them all.
+- **Loading a past season** is `web/scripts/load-season.mts`. It is a dry run without
+  `--apply`, and refuses to write unless its standings match ACE's published ones.
+
+**Supabase returns at most 1,000 rows per request and does not say so.** Anything
+reading a whole season must use `fetchAll` (`lib/fetch-all.ts`). Until 2026-11-29 the
+standings read in one request, which would have dropped results late in a season.
 
 ### Sending a text
 
@@ -705,26 +724,24 @@ message — is the answer.
 
 ## Deployment
 
-The app is hosted on Vercel at **https://fwm-results.mkinthehouse.com**, built from
-the `main` branch of this repository.
+The app is hosted on Vercel, built from the `main` branch of this repository.
+**Pushing to `main` deploys.** There is no separate release step.
 
-> **Three hostnames point at this one project, and the split is deliberate:**
+> **Four hostnames point at this one project, and the split is enforced** in
+> `web/src/proxy.ts`, with the rules and their tests in `lib/hosts.ts` and
+> `lib/opt-in-host.ts`:
 >
-> | Host | Now | Intended |
-> |---|---|---|
-> | `fwm-messaging-optin` | The opt-in form, nothing else | Unchanged |
-> | `fwm-apps` | The officer app | **The officer app** — keep it |
-> | `fwm-results` | The officer app | **The public race-results history**, once that exists |
+> | Host | Serves |
+> |---|---|
+> | `fwm-apps.mkinthehouse.com` | The officer app. Sign-in links and Twilio point here |
+> | `fwm-results.mkinthehouse.com` | The public results only; any other path goes to `/results` |
+> | `fwm-messaging-optin.mkinthehouse.com` | The opt-in form only |
+> | `far-west-masters-web.vercel.app` | Redirects to `fwm-apps` |
 >
-> `fwm-results` serves the officer tooling today only because that is all there is.
-> **`NEXT_PUBLIC_SITE_URL` points at it**, which means sign-in links, the Twilio
-> inbound webhook and the status callbacks all resolve to the host earmarked to go
-> public. When the results browser lands they move to `fwm-apps` — all three
-> together, per "Changing the domain" below, or sign-in and delivery reports break.
-> `next.config.ts` marks the `/` redirect as deliberately temporary (307, not 308)
-> for the same reason. Pushing to `main` deploys. There is no
-separate release step. The original `far-west-masters-web.vercel.app` address still
-works and is kept as a fallback.
+> `/api/twilio/…` is never redirected on `fwm-results` or the Vercel address: delivery
+> reports for texts sent before the move on 2026-11-29 still arrive there.
+> `next.config.ts` repeats both host patterns for its `/` redirect, because it runs
+> before the proxy. Change one, change the other.
 
 > **That domain is a bridge, not the destination.** It belongs to Melissa
 > personally, and was used because nobody yet has DNS access for
@@ -770,7 +787,11 @@ Three places have to change together:
 2. The Twilio inbound webhook URL
 3. Supabase → Authentication → URL Configuration (Site URL and Redirect URLs)
 
-Miss the third and sign-in breaks.
+Miss the third and sign-in breaks. To move without a gap: add the new callback to
+Supabase's Redirect URLs first, move Twilio and the Site URL, then change the Vercel
+setting and redeploy. Prove it with a fresh sign-in link (the link must say
+`redirect_to=` the new host) and one text each way, sent **after** the redeploy is live.
+The move to `fwm-apps` was done this way on 2026-11-29.
 
 The Twilio webhooks no longer depend on `NEXT_PUBLIC_SITE_URL`: signature checks
 rebuild the signed URL from the request Twilio actually made, so a wrong or stale
@@ -780,19 +801,20 @@ first place.
 
 ### Twilio message configuration
 
-Phone Numbers → the FWM number → Messaging:
+In the new Twilio Console: Communications → Numbers & senders → Phone Numbers → the
+FWM number → Messaging configuration → Handling for incoming messages:
 
 | Field | Value |
 |---|---|
-| A message comes in | Webhook, `https://fwm-results.mkinthehouse.com/api/twilio/inbound`, HTTP POST |
+| A message comes in | Webhook, `https://fwm-apps.mkinthehouse.com/api/twilio/inbound`, HTTP POST |
 | Primary handler fails | Studio Flow → **Autoresponder** |
 
 The fallback is deliberate. If the app is ever down mid-season, a member who texts
 in gets the old "we cannot respond to texts" reply rather than silence.
 
-**But know what it hides.** The webhook returns 403 when a signature check fails —
-a misconfigured `NEXT_PUBLIC_SITE_URL` does exactly that — and Twilio treats 403 as
-a failure and runs the fallback. From a member's phone that looks completely normal.
+**But know what it hides.** The webhook returns 403 when a signature check fails (a
+wrong `TWILIO_AUTH_TOKEN` does that; `NEXT_PUBLIC_SITE_URL` no longer can), and Twilio
+treats 403 as a failure and runs the fallback. From a member's phone that looks completely normal.
 So if replies stop appearing in the database while members still get an
 autoresponder reply, the fallback is doing its job and the app is broken. Clear the
 fallback while debugging, so failures are loud.
