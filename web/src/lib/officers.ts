@@ -26,6 +26,8 @@ export interface OfficerRow {
   person_id: string | null
   first_name: string | null
   last_name: string | null
+  /** Nobody can change or remove them. Set in the SQL editor: migration 0040. */
+  locked: boolean
 }
 
 export interface InviteRow {
@@ -68,8 +70,9 @@ export async function loadOfficers(): Promise<{
   changes: ChangeRow[]
 }> {
   const db = supabaseAdmin()
-  const [officers, invites, changes] = await Promise.all([
+  const [officers, locks, invites, changes] = await Promise.all([
     db.rpc('list_officers'),
+    db.from('app_users').select('user_id').eq('locked', true),
     db
       .from('app_user_invites')
       .select('email, role, created_at, note')
@@ -82,11 +85,14 @@ export async function loadOfficers(): Promise<{
       .limit(20),
   ])
   // Thrown, not shown as an empty list: "nobody has access" would be a lie.
-  const error = officers.error ?? invites.error ?? changes.error
+  const error = officers.error ?? locks.error ?? invites.error ?? changes.error
   if (error) throw new Error(`Officer accounts could not be read: ${error.message}`)
 
   return {
-    officers: officers.data as OfficerRow[],
+    officers: (officers.data as Omit<OfficerRow, 'locked'>[]).map((o) => ({
+      ...o,
+      locked: !!locks.data?.some((l) => l.user_id === o.user_id),
+    })),
     invites: invites.data as InviteRow[],
     changes: changes.data as ChangeRow[],
   }

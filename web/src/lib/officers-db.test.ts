@@ -312,6 +312,48 @@ describe.skipIf(!URL_)('officer access, in Postgres', () => {
     })
   })
 
+  describe('a locked account', () => {
+    beforeEach(() => db.query('update app_users set locked = true where user_id = $1', [ada]))
+
+    it('cannot be changed or removed by another admin', async () => {
+      for (const role of ['processor', 'race_day']) {
+        await expect(setRole(grace, ada, role)).rejects.toThrow('locked')
+      }
+      await expect(remove(grace, ada)).rejects.toThrow('locked')
+      expect((await roles()).ada).toBe('admin')
+    })
+
+    it.each([
+      "update app_users set role = 'processor' where user_id = $1",
+      "update app_users set role = 'processor', locked = false where user_id = $1",
+      'update app_users set user_id = gen_random_uuid() where user_id = $1',
+      'delete from app_users where user_id = $1',
+      'delete from auth.users where id = $1',
+    ])('holds against: %s', async (sql) => {
+      await expect(db.query(sql, [ada])).rejects.toThrow('locked')
+      expect((await roles()).ada).toBe('admin')
+    })
+
+    it('cannot be locked or unlocked by the app', async () => {
+      await expect(asApp(db, 'update app_users set locked = false')).rejects.toThrow('permission denied')
+      await expect(asApp(db, 'select user_id, locked from app_users')).resolves.toBeDefined()
+    })
+
+    it('can still act, set a contact number, and be unlocked by hand', async () => {
+      await setRole(ada, mary, 'admin')
+      await asApp(db, "update app_users set contact_phone = '+15305550101' where user_id = $1", [ada])
+      await db.query('update app_users set locked = false where user_id = $1', [ada])
+      await remove(grace, ada)
+      expect((await roles()).ada).toBeUndefined()
+    })
+
+    it('leaves everyone else as they were', async () => {
+      await setRole(ada, grace, 'processor')
+      await remove(ada, grace)
+      expect(await roles()).toEqual({ ada: 'admin', mary: 'processor' })
+    })
+  })
+
   describe('the record', () => {
     it('says who did what to whom, and outlives the account', async () => {
       const guest = await account('guest@example.com')

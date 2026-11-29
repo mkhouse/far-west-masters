@@ -109,7 +109,11 @@ export default async function OfficersPage() {
                   )}
                 </p>
 
-                {self ? (
+                {o.locked ? (
+                  <p className="mt-3 text-sm text-neutral-600">
+                    Locked as {named(o.role)}. Nobody can change or remove this account here.
+                  </p>
+                ) : self ? (
                   <p className="mt-3 text-sm text-neutral-600">
                     Another admin has to change your role or remove you.
                   </p>
