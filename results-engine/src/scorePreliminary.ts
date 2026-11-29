@@ -22,9 +22,9 @@
  * Everyone else gets `class_*` and leaves `open_*` empty.
  */
 
-import { calculateScoring } from './scoring.js'
-import type { PrelimRace, PrelimRacer, RunStatus } from './parseLiveTiming.js'
-import type { Gender, RaceResult } from './types.js'
+import { calculateScoring } from './scoring'
+import type { PrelimRace, PrelimRacer, RunStatus } from './parseLiveTiming'
+import type { Gender, RaceResult } from './types'
 
 /** Bumped whenever this file or the parser changes what a row holds. */
 export const PRELIMINARY_PARSER_VERSION = 'live-timing/1'

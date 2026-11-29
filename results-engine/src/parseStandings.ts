@@ -17,8 +17,8 @@
  * did not start that race.
  */
 
-import type { Gender } from './types.js'
-import { parseClassLabel } from './parseAce.js'
+import type { Gender } from './types'
+import { parseClassLabel } from './parseAce'
 
 /** One racer's result in one race, as printed in a standings cell. */
 export interface StandingCell {

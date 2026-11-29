@@ -4,7 +4,7 @@ import {
   secondsToDisplay,
   timeToSeconds,
   truncateToHundredths,
-} from './time.js'
+} from './time'
 
 /**
  * Parser for live-timing.com's preliminary race data.

@@ -26,9 +26,9 @@
 
 import { readdir, readFile, writeFile, mkdir } from 'node:fs/promises'
 import { join, resolve, dirname, basename } from 'node:path'
-import { parseAceResults } from '../src/parseAce.js'
-import { calculateScoring } from '../src/scoring.js'
-import { factorsForSeason, pointsScaleForSeason, type Discipline } from '../src/types.js'
+import { parseAceResults } from '../src/parseAce'
+import { calculateScoring } from '../src/scoring'
+import { factorsForSeason, pointsScaleForSeason, type Discipline } from '../src/types'
 
 /** Local mirror of the published results (kept outside the repo — see migration/). */
 const ARCHIVE =

@@ -6,7 +6,7 @@
  * 2009 onward (`npm run parity`).
  */
 
-import type { RaceResult, ScoredResult } from './types.js'
+import type { RaceResult, ScoredResult } from './types'
 
 /**
  * Score one race.

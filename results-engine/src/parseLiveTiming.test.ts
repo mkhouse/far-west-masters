@@ -7,7 +7,7 @@
  * a test naming what the wrong answer would have been.
  */
 import { describe, expect, it } from 'vitest'
-import { normalizeName, parseLiveTiming, refusalReason } from './parseLiveTiming.js'
+import { normalizeName, parseLiveTiming, refusalReason } from './parseLiveTiming'
 
 const HEADER =
   'hN=BERNARD CUP MASTERS GS1|hT=Giant Slalom=Masters|hR=PALISADES TAHOE|' +

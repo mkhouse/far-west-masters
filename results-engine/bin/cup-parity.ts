@@ -22,9 +22,9 @@
 
 import { readdir, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { calculateCup, HANDICAP_GS, HANDICAP_SL, type CupRacer } from '../src/cups.js'
-import { timeToSeconds, truncateToHundredths } from '../src/time.js'
-import type { Discipline, Gender } from '../src/types.js'
+import { calculateCup, HANDICAP_GS, HANDICAP_SL, type CupRacer } from '../src/cups'
+import { timeToSeconds, truncateToHundredths } from '../src/time'
+import type { Discipline, Gender } from '../src/types'
 
 const ARCHIVE =
   process.env.FWM_ARCHIVE_DIR ||

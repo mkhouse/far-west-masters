@@ -1,5 +1,5 @@
-import { isNonFinish, normalizeStatus, timeToSeconds } from './time.js'
-import type { AgeGroupScheme, Gender, ParsedRace, RaceResult } from './types.js'
+import { isNonFinish, normalizeStatus, timeToSeconds } from './time'
+import type { AgeGroupScheme, Gender, ParsedRace, RaceResult } from './types'
 
 /**
  * Parser for the race results ACE Scoring publishes to classic.farwestmasters.org.

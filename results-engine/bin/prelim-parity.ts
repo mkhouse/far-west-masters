@@ -28,13 +28,13 @@
 
 import { readFile, writeFile, mkdir, access } from 'node:fs/promises'
 import { join, resolve, dirname } from 'node:path'
-import { parseAceResults } from '../src/parseAce.js'
+import { parseAceResults } from '../src/parseAce'
 import {
   normalizeName,
   parseLiveTiming,
   type PrelimRacer,
-} from '../src/parseLiveTiming.js'
-import { timeToSeconds } from '../src/time.js'
+} from '../src/parseLiveTiming'
+import { timeToSeconds } from '../src/time'
 
 const ARCHIVE =
   process.env.FWM_ARCHIVE_DIR ||

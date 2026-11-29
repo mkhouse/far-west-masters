@@ -19,8 +19,8 @@
 
 import { readdir, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { parseStandings, type StandingRow } from '../src/parseStandings.js'
-import { bestNForSeason, rankStandings, type SeasonRacer } from '../src/standings.js'
+import { parseStandings, type StandingRow } from '../src/parseStandings'
+import { bestNForSeason, rankStandings, type SeasonRacer } from '../src/standings'
 
 const ARCHIVE =
   process.env.FWM_ARCHIVE_DIR ||

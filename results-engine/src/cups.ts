@@ -18,8 +18,8 @@
  * 1997 had no formula whatsoever. Check `CupScoring` before applying this.
  */
 
-import { secondsToDisplay, truncateToHundredths } from './time.js'
-import type { Discipline, Gender } from './types.js'
+import { secondsToDisplay, truncateToHundredths } from './time'
+import type { Discipline, Gender } from './types'
 
 /** How a given cup is decided. See migration/cup-rules.md. */
 export type CupScoring =

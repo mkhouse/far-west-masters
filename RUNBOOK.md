@@ -783,6 +783,20 @@ That runs everything, from the repository root, in about a second. `npm run test
 re-runs on save while you work. The runner is [Vitest](https://vitest.dev); the
 configuration is `vitest.config.mts`.
 
+**When a change touches `results-engine/`, also run the production build before
+pushing:**
+
+```bash
+npm run build --workspace web
+```
+
+The tests and the type checker can pass while the build fails. The app compiles
+the engine's TypeScript with Turbopack, which resolves imports differently from
+Vitest and `tsc`. On 2026-11-28 an engine import written as `./time.js` passed
+every test and failed on Vercel with `Can't resolve './time.js'`. Engine files
+import each other **without an extension** (`from './time'`) for this reason; do
+not add `.js` back.
+
 ### What is covered
 
 These are the rules that are expensive to get wrong. The list is worth keeping current

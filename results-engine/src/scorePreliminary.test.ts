@@ -8,9 +8,9 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { parseLiveTiming } from './parseLiveTiming.js'
-import { cleanName, parseAgeClass, scorePreliminary, usssaDigits } from './scorePreliminary.js'
-import { WC_POINTS_SCALE } from './types.js'
+import { parseLiveTiming } from './parseLiveTiming'
+import { cleanName, parseAgeClass, scorePreliminary, usssaDigits } from './scorePreliminary'
+import { WC_POINTS_SCALE } from './types'
 
 const GS = 1010
 const HEADER = 'hN=TEST MASTERS GS|hT=Giant Slalom=Masters|hR=PALISADES TAHOE|hID=1'
