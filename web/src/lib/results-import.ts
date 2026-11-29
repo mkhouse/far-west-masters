@@ -22,6 +22,19 @@ export function liveTimingRaceUrl(id: number): string {
 }
 
 /**
+ * Live-timing's bytes as text.
+ *
+ * Live-timing sends `Content-Type: text/html; charset=ISO-8859-1`, and
+ * `Response.text()` ignores that and always decodes UTF-8 — so "Müller" would
+ * be stored as "M\uFFFDller". No cached payload had an accented name as of
+ * 2026-11-28, which is why it went unnoticed; the parity harness has always
+ * decoded Latin-1.
+ */
+export function decodeLiveTiming(bytes: ArrayBuffer): string {
+  return new TextDecoder('iso-8859-1').decode(bytes)
+}
+
+/**
  * Fetch a race's payload, uncached.
  *
  * Never cached: the point of fetching is to see what live-timing has now, and
@@ -34,7 +47,7 @@ export async function fetchLiveTimingRace(id: number): Promise<string> {
     cache: 'no-store',
   })
   if (!res.ok) throw new Error(`Live-timing answered ${res.status} for race ${id}.`)
-  return res.text()
+  return decodeLiveTiming(await res.arrayBuffer())
 }
 
 /**

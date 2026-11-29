@@ -4,6 +4,7 @@ import { scorePreliminary } from '@fwm/results-engine/scorePreliminary'
 import { WC_POINTS_SCALE } from '@fwm/results-engine/types'
 import {
   importBlockers,
+  decodeLiveTiming,
   liveTimingRaceUrl,
   matchPeople,
   previewFingerprint,
@@ -124,4 +125,14 @@ describe('previewFingerprint', () => {
 
 it('fetches from the data endpoint, not the rendered page', () => {
   expect(liveTimingRaceUrl(306870)).toBe('https://www.live-timing.com/includes/aj_race.php?r=306870')
+})
+
+it('decodes live-timing as Latin-1, which is what it sends', () => {
+  // "m=Müller, José" as live-timing's ISO-8859-1 bytes: ü is 0xFC, é is 0xE9.
+  const bytes = Uint8Array.from([...'m=M'].map((c) => c.charCodeAt(0)).concat(
+    [0xfc], [...'ller, Jos'].map((c) => c.charCodeAt(0)), [0xe9]
+  ))
+  expect(decodeLiveTiming(bytes.buffer)).toBe('m=Müller, José')
+  // What res.text() would have stored instead.
+  expect(new TextDecoder('utf-8').decode(bytes)).not.toBe('m=Müller, José')
 })
