@@ -40,7 +40,7 @@ export async function changeRole(_: ActionState, form: FormData): Promise<Action
     await officers.changeRole(
       me.userId,
       String(form.get('user_id') ?? ''),
-      officers.readRole(form.get('role'))
+      form.get('role')
     ),
     'Role changed.'
   )

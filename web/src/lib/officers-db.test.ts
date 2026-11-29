@@ -279,6 +279,16 @@ describe.skipIf(!URL_)('officer access, in Postgres', () => {
       expect(await claim(guest)).toBe('processor')
     })
 
+    it('can be for race day messaging, which is never enough to be an admin', async () => {
+      await asApp(db, 'select invite_officer($1, $2, $3, $4, $5)', [ada, 'guest@example.com', 'race_day', 'Course official', guest])
+      expect(await claim(guest)).toBe('race_day')
+      await expect(remove(guest, mary)).rejects.toThrow('admin access')
+      await remove(ada, grace)
+      await expect(
+        db.query("update app_users set role = 'race_day' where user_id = $1", [ada])
+      ).rejects.toThrow('last admin')
+    })
+
     it('never raises the role of somebody already in', async () => {
       await db.query("insert into app_user_invites (email, role) values ('mary@example.com', 'admin')")
       expect(await claim(mary)).toBe('processor')

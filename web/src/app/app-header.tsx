@@ -11,6 +11,7 @@
  */
 
 import { getAppUser } from '@/lib/auth'
+import { ROLE_LABEL } from '@/lib/roles'
 import { getUser } from '@/lib/supabase/server'
 import { countWaiting } from '@/lib/waiting'
 import { NavLinks } from './nav-links'
@@ -40,7 +41,10 @@ export async function AppHeader() {
   // noticed at all rather than only by whoever remembers to look.
   //
   // Officers only: a session without a grant has no business with the number.
-  const waitingCount = appUser ? await countWaiting() : 0
+  //
+  // A race-day account has one page, so no menu and no count.
+  const raceDayOnly = appUser?.role === 'race_day'
+  const waitingCount = appUser && !raceDayOnly ? await countWaiting() : 0
 
   return (
     // White, not the page grey: the bar needs to read as a fixed frame around the
@@ -54,7 +58,9 @@ export async function AppHeader() {
             className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-1 px-6 py-2 text-sm"
           >
             <span>
-              <strong className="text-fwm-amber-text">Viewing as a processor.</strong> Texts are
+              <strong className="text-fwm-amber-text">
+                Viewing as {ROLE_LABEL[appUser.role]}.
+              </strong> Texts are
               not sent. Anything else you change is real.
             </span>
             <SubmitLink pending="Leaving…" className="font-medium text-fwm-navy underline">
@@ -64,7 +70,11 @@ export async function AppHeader() {
         </div>
       )}
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3">
-        <NavLinks badges={{ '/admin': waitingCount }} />
+        {raceDayOnly ? (
+          <span className="text-sm font-medium text-fwm-navy">Race day messaging</span>
+        ) : (
+          <NavLinks badges={{ '/admin': waitingCount }} />
+        )}
 
         <div className="flex items-center gap-3 text-sm">
           {/* Which account, not just that you are signed in. On a shared machine

@@ -13,7 +13,7 @@ const lib = vi.hoisted(() => ({
 }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/lib/auth', () => ({ requireAppUser }))
-vi.mock('@/lib/officers', () => ({ ...lib, readRole: (v: unknown) => v }))
+vi.mock('@/lib/officers', () => (lib))
 
 beforeEach(() => {
   requireAppUser.mockReset()

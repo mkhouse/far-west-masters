@@ -1,4 +1,4 @@
-import type { AppRole } from '@/lib/auth'
+import type { AppRole } from '@/lib/roles'
 
 /**
  * What is on this page, grouped.

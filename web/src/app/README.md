@@ -79,7 +79,8 @@ the consent fields need.
 | `sign-out/route.ts` | POST only, so nothing else can sign an officer out on their behalf |
 
 Signing in and being let in are separate. Only an address with an account is sent a
-link, and access also needs a row in `app_users`. An admin invites an address at `admin/officers/`, and the app turns
+link, and access also needs a row in `app_users`. `race-day/` is the only page a race-day messaging account can open.
+An admin invites an address at `admin/officers/`, and the app turns
 that into access on first sign-in. Roles and removal are there too.
 
 ## Webhooks

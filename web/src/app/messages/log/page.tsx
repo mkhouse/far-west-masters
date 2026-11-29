@@ -10,7 +10,7 @@
  */
 
 import Link from 'next/link'
-import { getAppUser } from '@/lib/auth'
+import { getOfficer } from '@/lib/auth'
 import { loadSendLog } from '@/lib/send-log'
 import { SendLog } from '../send-log'
 
@@ -19,7 +19,7 @@ export default async function SendLogPage({
 }: {
   searchParams: Promise<{ q?: string }>
 }) {
-  const appUser = await getAppUser()
+  const appUser = await getOfficer()
 
   // The proxy guarantees a signed-in user, but not an authorized one.
   if (!appUser) {

@@ -1,6 +1,6 @@
 /** Making sign-in accounts for invited officers. The access rules are in officers-db.test.ts. */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { inviteOfficer, readEmail, readRole, removeOfficer, revokeInvite } from './officers'
+import { changeRole, inviteOfficer, readEmail, removeOfficer, revokeInvite } from './officers'
 
 let existing: Array<{ user_id: string; confirmed: boolean; has_access: boolean }>
 let inviteError: { code?: string; message: string } | null
@@ -116,12 +116,16 @@ it('hides database errors that were not written for an officer', async () => {
   expect(outcome.ok === false && outcome.error).not.toContain('permission denied')
 })
 
-it.each([
-  ['admin', 'admin'],
-  ['processor', 'processor'],
-  ['Admin', 'processor'],
-  [null, 'processor'],
-])('reads role %s as %s', (value, role) => expect(readRole(value)).toBe(role))
+it.each(['owner', 'Admin', '', null, undefined])('refuses role %s before doing anything', async (role) => {
+  expect(await go({ role })).toEqual({ ok: false, error: 'Choose a role.' })
+  expect((await changeRole('actor', 'u', role)).ok).toBe(false)
+  expect(rpc).not.toHaveBeenCalled()
+})
+
+it('invites somebody to race day messaging', async () => {
+  await go({ role: 'race_day' })
+  expect(rpc.mock.lastCall![1].p_role).toBe('race_day')
+})
 
 it.each([
   [' Ada@Example.com ', 'ada@example.com'],

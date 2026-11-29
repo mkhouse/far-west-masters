@@ -13,6 +13,7 @@
 -- Roles:
 --   admin      season setup, race schedule, user management, everything below
 --   processor  import and publish results, send messages
+--   race_day   for officials: text the racers, on race days, and nothing else
 --
 -- Give `processor` unless someone genuinely needs to manage other people's access.
 --

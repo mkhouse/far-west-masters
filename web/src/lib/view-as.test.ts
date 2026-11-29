@@ -9,6 +9,9 @@ describe('viewedRole', () => {
     ['admin', undefined, 'admin'],
     ['admin', '', 'admin'],
     ['admin', 'owner', 'admin'],
+    ['admin', 'race_day', 'race_day'],
+    ['race_day', 'admin', 'race_day'],
+    ['race_day', 'processor', 'race_day'],
     ['processor', 'admin', 'processor'],
     ['processor', 'processor', 'processor'],
     ['processor', undefined, 'processor'],
@@ -16,24 +19,24 @@ describe('viewedRole', () => {
 })
 
 describe('texts while viewing', () => {
-  const app = join(import.meta.dirname, '../app')
-  // Members and Twilio, not officers: neither has anyone signed in.
-  const NOT_OFFICERS = ['opt-in/actions.ts', 'api/twilio/inbound/route.ts']
+  const src = join(import.meta.dirname, '..')
+  // Members and Twilio, not officers: neither has anyone signed in. And what they call.
+  const NOT_OFFICERS = ['app/opt-in/actions.ts', 'app/api/twilio/inbound/route.ts', 'lib/intro.ts', 'lib/sms/twilio.ts']
 
   it('are refused by every officer file that sends one', () => {
-    const senders = readdirSync(app, { recursive: true, encoding: 'utf8' })
+    const senders = readdirSync(src, { recursive: true, encoding: 'utf8' })
       .filter((f) => /\.tsx?$/.test(f) && !f.includes('.test.'))
-      .filter((f) => /\b(sendMany|sendOne|sendIntro)\(/.test(readFileSync(join(app, f), 'utf8')))
+      .filter((f) => /\b(sendMany|sendOne|sendIntro)\(/.test(readFileSync(join(src, f), 'utf8')))
       .filter((f) => !NOT_OFFICERS.includes(f))
     // The check, and how many actions in that file can send.
     const refusals = Object.fromEntries(
       senders.map((f) => [
         f,
-        readFileSync(join(app, f), 'utf8').match(
+        readFileSync(join(src, f), 'utf8').match(
           /\.viewingAs\) (fail\(|return \{ ok: false, error: )NO_TEXTS_WHILE_VIEWING/g
         )?.length,
       ])
     )
-    expect(refusals).toEqual({ 'admin/opt-ins/actions.ts': 2, 'messages/compose/send.ts': 1 })
+    expect(refusals).toEqual({ 'app/admin/opt-ins/actions.ts': 2, 'lib/send-message.ts': 1 })
   })
 })

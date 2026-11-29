@@ -112,6 +112,7 @@ export function InviteForm({ action }: { action: Action }) {
         <span className="text-sm font-medium">Role</span>
         <select name="role" defaultValue="processor" className={FIELD}>
           <option value="processor">Processor</option>
+          <option value="race_day">Race day messaging</option>
           <option value="admin">Admin</option>
         </select>
         <span className="mt-1 block text-sm text-neutral-600">

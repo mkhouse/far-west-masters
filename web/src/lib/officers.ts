@@ -13,7 +13,7 @@ import 'server-only'
  */
 
 import { randomBytes } from 'node:crypto'
-import type { AppRole } from './auth'
+import { readRole, type AppRole } from './roles'
 import { supabaseAdmin } from './supabase/admin'
 
 export type Outcome = { ok: true } | { ok: false; error: string }
@@ -44,11 +44,6 @@ export interface ChangeRow {
   old_role: AppRole | null
   new_role: AppRole | null
   reason: string | null
-}
-
-/** Anything that is not exactly 'admin' is the lesser role. */
-export function readRole(value: unknown): AppRole {
-  return value === 'admin' ? 'admin' : 'processor'
 }
 
 /** Lowercased and trimmed, or null if it could not be an address. */
@@ -147,13 +142,16 @@ export async function inviteOfficer(
   const reason = String(input.reason ?? '').trim()
   if (!reason) return { ok: false, error: 'Say why they need access.' }
 
+  const role = readRole(input.role)
+  if (!role) return { ok: false, error: 'Choose a role.' }
+
   const account = await accountFor(email)
   if ('error' in account) return { ok: false, error: account.error }
 
   const { error } = await supabaseAdmin().rpc('invite_officer', {
     p_actor: actor,
     p_email: email,
-    p_role: readRole(input.role),
+    p_role: role,
     p_reason: reason,
     p_account_id: account.id,
   })
@@ -178,7 +176,9 @@ export async function revokeInvite(actor: string, email: string): Promise<Outcom
   return { ok: true }
 }
 
-export async function changeRole(actor: string, user: string, role: AppRole): Promise<Outcome> {
+export async function changeRole(actor: string, user: string, to: unknown): Promise<Outcome> {
+  const role = readRole(to)
+  if (!role) return { ok: false, error: 'Choose a role.' }
   const { error } = await supabaseAdmin().rpc('change_officer_role', {
     p_actor: actor,
     p_user: user,

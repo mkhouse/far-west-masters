@@ -6,7 +6,7 @@
  * eligible audience. All of those are policy an admin can change without a deploy.
  */
 
-import { getAppUser } from '@/lib/auth'
+import { getOfficer } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { listAudiences, resolveAudience, type AudienceKind } from '@/lib/audiences'
 import { filterFromParams, filterToParams } from '@/lib/member-filters'
@@ -63,7 +63,7 @@ export default async function ComposePage({
   }>
 }) {
   const params = await searchParams
-  const appUser = await getAppUser()
+  const appUser = await getOfficer()
   if (!appUser) {
     return (
       <main className="mx-auto max-w-2xl px-6 py-16">

@@ -1,6 +1,6 @@
 /** Who is let in, checked afresh on every request. */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getAppUser, requireAppUser } from './auth'
+import { getAppUser, getOfficer, requireAppUser } from './auth'
 
 const NOW = new Date('2026-11-29T20:00:00Z')
 const DAY = 86_400_000
@@ -13,6 +13,11 @@ const rpc = vi.fn()
 
 vi.mock('next/headers', () => ({
   cookies: async () => ({ get: () => (cookie === undefined ? undefined : { value: cookie }) }),
+}))
+vi.mock('next/navigation', () => ({
+  redirect: (to: string) => {
+    throw new Error(`REDIRECT ${to}`)
+  },
 }))
 vi.mock('./supabase/server', () => ({ getUser: async () => user }))
 vi.mock('./supabase/admin', () => ({
@@ -75,6 +80,38 @@ describe('an existing grant', () => {
   it('is nothing without a session', async () => {
     user = null
     expect(await getAppUser()).toBeNull()
+  })
+})
+
+describe('a race-day account', () => {
+  beforeEach(() => {
+    tables.app_users = [{ user_id: 'u1', role: 'race_day', person_id: null, people: null }]
+  })
+
+  it('is let in only where it is named', async () => {
+    expect((await requireAppUser('race_day')).role).toBe('race_day')
+    await expect(requireAppUser()).rejects.toThrow('REDIRECT /race-day')
+    await expect(requireAppUser('processor')).rejects.toThrow('REDIRECT /race-day')
+    await expect(requireAppUser('admin')).rejects.toThrow('REDIRECT /race-day')
+    await expect(getOfficer()).rejects.toThrow('REDIRECT /race-day')
+  })
+
+  it('gains nothing from the view-as cookie', async () => {
+    for (cookie of ['admin', 'processor']) {
+      await expect(requireAppUser()).rejects.toThrow('REDIRECT /race-day')
+    }
+  })
+
+  it('is refused if the role is one this code does not know', async () => {
+    tables.app_users[0].role = 'something-new'
+    await expect(requireAppUser('race_day')).rejects.toThrow('FORBIDDEN')
+  })
+
+  it('is where an admin viewing as one ends up too', async () => {
+    tables.app_users[0].role = 'admin'
+    cookie = 'race_day'
+    await expect(requireAppUser()).rejects.toThrow('REDIRECT /race-day')
+    expect(await requireAppUser('race_day')).toMatchObject({ role: 'race_day', viewingAs: true })
   })
 })
 

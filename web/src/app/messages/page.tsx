@@ -10,7 +10,7 @@
  */
 
 import Link from 'next/link'
-import { getAppUser } from '@/lib/auth'
+import { getOfficer } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import {
   pacificDate,
@@ -27,7 +27,7 @@ export default async function MessagesPage({
 }: {
   searchParams: Promise<{ preview?: string }>
 }) {
-  const appUser = await getAppUser()
+  const appUser = await getOfficer()
   const params = await searchParams
   const previewDate = validPreviewDate(params.preview)
 

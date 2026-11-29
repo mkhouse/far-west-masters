@@ -1,3 +1,5 @@
+import type { AppRole } from './roles'
+
 /**
  * What each level of access can do, as shown on the officers page.
  *
@@ -11,7 +13,13 @@ export const ADMIN_ONLY = [
   { area: 'officers', text: 'decide who has access' },
 ]
 
-export const ACCOUNT_TYPES: Array<{ name: string; intro?: string; can: string[] }> = [
+export const ACCOUNT_TYPES: Array<{
+  name: string
+  intro?: string
+  can: string[]
+  /** Offered to admins to look through. */
+  viewAs?: AppRole
+}> = [
   {
     name: 'Admin',
     intro: 'Everything a processor can, and:',
@@ -19,6 +27,7 @@ export const ACCOUNT_TYPES: Array<{ name: string; intro?: string; can: string[] 
   },
   {
     name: 'Processor',
+    viewAs: 'processor',
     can: [
       'send texts and see the send log',
       'look up members and edit USSA numbers',
@@ -26,6 +35,13 @@ export const ACCOUNT_TYPES: Array<{ name: string; intro?: string; can: string[] 
       'import membership, race entries and results',
       'recalculate standings and set live-timing ids',
       'edit message templates',
+    ],
+  },
+  {
+    name: 'Race day messaging',
+    viewAs: 'race_day',
+    can: [
+      'For officials. One page, which works only on race days: text the people racing that weekend who have opted in. No member names, numbers or anything else.',
     ],
   },
   {

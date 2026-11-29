@@ -7,26 +7,29 @@
 // Roles, per the project spec:
 //   admin      season setup, race schedule, user management, everything below
 //   processor  import and publish results, send messages
+//   race_day   /race-day and nothing else: text the racers, on race days
 //
 // The public results pages need no login at all — they are rendered server-side
 // and contain no member contact information.
 import 'server-only'
 
 import { cookies } from 'next/headers'
+import { redirect } from 'next/navigation'
+import { atLeast, type AppRole } from './roles'
 import { getUser } from './supabase/server'
 import { supabaseAdmin } from './supabase/admin'
 import { escapeLike, exactEmail } from './email-match'
 import { inviteExpired } from './invitations'
 import { VIEW_AS_COOKIE, viewedRole } from './view-as'
 
-export type AppRole = 'admin' | 'processor'
+export type { AppRole }
 
 export interface AppUser {
   userId: string
   email: string | null
-  /** What they may do now. Lower than their grant while an admin views as a processor. */
+  /** What they may do now. Lower than their grant while an admin views as another role. */
   role: AppRole
-  /** An admin viewing as a processor. They may send no texts: see lib/view-as.ts. */
+  /** An admin viewing as another role. They may send no texts: see lib/view-as.ts. */
   viewingAs: boolean
   personId: string | null
   /**
@@ -164,18 +167,31 @@ async function claimInvitation(user: {
 }
 
 /**
- * Require a signed-in officer, optionally of a specific role.
- * Throws rather than returning null so a forgotten check cannot silently
- * become an authorization hole.
+ * Require a signed-in officer, at least of this role.
  *
- * @param role  Require exactly this role. Admins satisfy 'processor' too.
+ * THE DEFAULT IS PROCESSOR, so a race-day account is refused by every page and action that
+ * does not name it. Such an account is sent to its own page rather than shown an error;
+ * the redirect throws, so nothing after the check runs. Otherwise throws rather than
+ * returning null, so a forgotten check cannot silently become an authorization hole.
  */
-export async function requireAppUser(role?: AppRole): Promise<AppUser> {
+export async function requireAppUser(role: AppRole = 'processor'): Promise<AppUser> {
   const appUser = await getAppUser()
   if (!appUser) throw new Error('UNAUTHORIZED')
 
-  // Admins can do anything a processor can.
-  if (role === 'admin' && appUser.role !== 'admin') throw new Error('FORBIDDEN')
+  if (!atLeast(appUser.role, role)) {
+    if (appUser.role === 'race_day') redirect('/race-day')
+    throw new Error('FORBIDDEN')
+  }
 
+  return appUser
+}
+
+/**
+ * For pages that show their own "Not authorized": null without a grant. A race-day account
+ * is sent to its own page here too. Never call getAppUser from a page.
+ */
+export async function getOfficer(): Promise<AppUser | null> {
+  const appUser = await getAppUser()
+  if (appUser?.role === 'race_day') redirect('/race-day')
   return appUser
 }

@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
     // needs here — otherwise it tries to POST to the sign-in page.
     status: 303,
   })
-  // Or the next admin to sign in on this machine would be viewing as a processor.
+  // Or the next admin to sign in on this machine would be viewing as another role.
   response.cookies.delete(VIEW_AS_COOKIE)
   return response
 }

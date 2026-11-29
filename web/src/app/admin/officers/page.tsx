@@ -14,25 +14,38 @@ import { OFFICER_ORIGIN } from '@/lib/hosts'
 import { INVITE_DAYS, inviteAge, inviteExpired } from '@/lib/invitations'
 import { loadOfficers, type ChangeRow } from '@/lib/officers'
 import { pacificDate } from '@/lib/race-weekends'
+import { ROLES, ROLE_LABEL, type AppRole } from '@/lib/roles'
 import { changeRole, inviteOfficer, removeOfficer, revokeInvite } from './actions'
 import { SubmitButton } from '../../submit-button'
-import { viewAsProcessor } from '../../view-as-actions'
+import { viewAs } from '../../view-as-actions'
 import { ConfirmButton, InviteForm } from './controls'
 
 const day = (iso: string) => formatDay(pacificDate(new Date(iso)))
 
+/** What to ask before making somebody this. */
+const MAKE: Record<AppRole, (who: string) => string> = {
+  admin: (who) =>
+    `Make ${who} an admin? They will be able to invite and remove people, including you.`,
+  processor: (who) =>
+    `Make ${who} a processor? They can send texts, see members and import results, but not manage access, the schedule, season setup or groups.`,
+  race_day: (who) =>
+    `Limit ${who} to race day messaging? They will have one page, to text the racers on race days, and nothing else.`,
+}
+
+const named = (role: AppRole | null) => (role ? ROLE_LABEL[role].toLowerCase() : 'no role')
+
 function describeChange(c: ChangeRow): string {
   switch (c.action) {
     case 'invited':
-      return `invited ${c.subject_label} as ${c.new_role}`
+      return `invited ${c.subject_label} as ${named(c.new_role)}`
     case 'invite_revoked':
       return `revoked the invitation to ${c.subject_label}`
     case 'granted':
-      return `gave ${c.subject_label} access as ${c.new_role}`
+      return `gave ${c.subject_label} access as ${named(c.new_role)}`
     case 'role_changed':
-      return `changed ${c.subject_label} from ${c.old_role} to ${c.new_role}`
+      return `changed ${c.subject_label} from ${named(c.old_role)} to ${named(c.new_role)}`
     case 'removed':
-      return `removed access from ${c.subject_label}, who was ${c.old_role}`
+      return `removed access from ${c.subject_label}, who was ${named(c.old_role)}`
   }
 }
 
@@ -63,7 +76,6 @@ export default async function OfficersPage() {
             const label = name || o.email
             const self = o.user_id === me.userId
             const lastAdmin = o.role === 'admin' && admins === 1
-            const other = o.role === 'admin' ? 'processor' : 'admin'
             return (
               <li
                 key={o.user_id}
@@ -75,7 +87,7 @@ export default async function OfficersPage() {
                     {self && <span className="font-normal text-neutral-600"> (you)</span>}
                   </span>
                   <span className="text-sm text-fwm-navy">
-                    {o.role === 'admin' ? 'Admin' : 'Processor'}
+                    {ROLE_LABEL[o.role]}
                   </span>
                 </p>
                 <p className="mt-0.5 text-sm break-words text-neutral-600">
@@ -107,18 +119,17 @@ export default async function OfficersPage() {
                   </p>
                 ) : (
                   <div className="mt-3 flex flex-wrap items-start gap-2">
-                    <ConfirmButton
-                      action={changeRole}
-                      fields={{ user_id: o.user_id, role: other }}
-                      label={other === 'admin' ? 'Make admin' : 'Make processor'}
-                      question={
-                        other === 'admin'
-                          ? `Make ${label} an admin? They will be able to invite and remove people, including you.`
-                          : `Make ${label} a processor? They will no longer be able to manage access, the schedule or groups.`
-                      }
-                      confirm={`Yes, make ${other}`}
-                      pending="Changing…"
-                    />
+                    {ROLES.filter((role) => role !== o.role).map((role) => (
+                      <ConfirmButton
+                        key={role}
+                        action={changeRole}
+                        fields={{ user_id: o.user_id, role }}
+                        label={role === 'race_day' ? 'Limit to race day' : `Make ${named(role)}`}
+                        question={MAKE[role](label)}
+                        confirm={role === 'race_day' ? 'Yes, limit them' : `Yes, make ${named(role)}`}
+                        pending="Changing…"
+                      />
+                    ))}
                     <ConfirmButton
                       danger
                       action={removeOfficer}
@@ -150,7 +161,7 @@ export default async function OfficersPage() {
                   className="rounded-r-lg border-l-[3px] border-fwm-amber bg-fwm-amber/10 p-4"
                 >
                   <p className="font-medium break-words text-fwm-amber-text">
-                    {i.email} · {i.role}
+                    {i.email} · {ROLE_LABEL[i.role]}
                   </p>
                   <p className="mt-0.5 text-sm">
                     Invited {inviteAge(i.created_at)} ({day(i.created_at)}).{' '}
@@ -188,6 +199,11 @@ export default async function OfficersPage() {
 
       <section className="mt-10">
         <h2 className="font-medium">Account types</h2>
+        <p className="mt-1 text-sm text-neutral-600">
+          &ldquo;View as&rdquo; shows you the app as that account sees it, for up to an hour.
+          Texts are not sent; anything else you change is real. To see it signed out, use a
+          private window.
+        </p>
         <dl className="mt-3 divide-y divide-neutral-200 rounded-lg border border-neutral-200 bg-surface dark:divide-neutral-800 dark:border-neutral-800">
           {ACCOUNT_TYPES.map((t) => (
             <div key={t.name} className="p-4">
@@ -203,19 +219,15 @@ export default async function OfficersPage() {
                     ))}
                   </ul>
                 )}
-                {t.name === 'Processor' && (
-                  <form action={viewAsProcessor} className="mt-3">
+                {t.viewAs && (
+                  <form action={viewAs} className="mt-3">
+                    <input type="hidden" name="role" value={t.viewAs} />
                     <SubmitButton
                       pending="Switching…"
                       className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm hover:border-fwm-navy dark:border-neutral-700"
                     >
-                      View as processor
+                      View as {ROLE_LABEL[t.viewAs].toLowerCase()}
                     </SubmitButton>
-                    <span className="mt-2 block">
-                      See the app as a processor does, for up to an hour. Texts are not sent;
-                      anything else you change is real. To see it signed out, use a private
-                      window.
-                    </span>
                   </form>
                 )}
               </dd>
