@@ -36,7 +36,7 @@ describe('cards on the Admin page', () => {
 
   it('show a processor everything but the admin pages', () => {
     const hidden = links('admin').filter((href) => !links('processor').includes(href))
-    expect(hidden.sort()).toEqual(['/admin/groups', '/admin/officers', '/admin/schedule'])
+    expect(hidden.sort()).toEqual(['/admin/groups', '/admin/officers', '/admin/schedule', '/admin/season'])
     expect(links('processor')).toContain('/admin/results')
   })
 })

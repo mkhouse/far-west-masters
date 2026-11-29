@@ -21,7 +21,7 @@ import { bestNDrifted, bestNFor, hasPointsScale } from '@/lib/season-rules'
 import { SeasonForm } from './season-form'
 
 export default async function SeasonSetupPage() {
-  const appUser = await requireAppUser()
+  await requireAppUser('admin')
   const db = supabaseAdmin()
 
   const { data: season } = await db
@@ -165,7 +165,6 @@ export default async function SeasonSetupPage() {
         bestN={storedBestN > 0 && !drifted ? storedBestN : computed}
         minStarts={(season.min_starts_for_award as number) ?? 6}
         counting={counting}
-        isAdmin={appUser.role === 'admin'}
       />
 
       {/* Shown, not editable. Thirty numbers retyped once a year is a way to

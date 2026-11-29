@@ -67,7 +67,7 @@ function stubQuery(table: string, rows: unknown[]) {
       Promise.resolve({ data: rows }).then(resolve),
   }
 
-  for (const method of ['select', 'eq', 'not', 'is', 'in', 'order'] as const) {
+  for (const method of ['select', 'eq', 'neq', 'not', 'is', 'in', 'order'] as const) {
     chain[method] = (...args: unknown[]) => {
       record.calls.push({ method, args })
       return chain

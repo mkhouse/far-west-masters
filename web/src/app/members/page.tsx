@@ -29,6 +29,7 @@ import {
   filterFromParams,
   filterToParams,
 } from '@/lib/member-filters'
+import { Chip } from './chip'
 import { CopyButton } from './copy-button'
 import { UsssaField } from './usssa-field'
 import { CopyEmailsButton } from './copy-emails'
@@ -60,15 +61,6 @@ function qs(params: Record<string, string>): string {
     Object.entries(params).filter(([, v]) => v)
   ).toString()
   return search ? `/members?${search}` : '/members'
-}
-
-/** One chip style, so an active filter looks the same wherever it appears. */
-function chipClass(active: boolean): string {
-  return `rounded-full border px-3 py-1 text-sm ${
-    active
-      ? 'border-fwm-navy bg-fwm-navy/10 font-medium text-fwm-navy'
-      : 'border-neutral-300 text-neutral-600 hover:border-neutral-400 dark:border-neutral-700 dark:text-neutral-400'
-  }`
 }
 
 /** Colour only the two states that need acting on; the rest stay quiet. */
@@ -148,7 +140,7 @@ export default async function MembersPage({
 
       {/* One panel, same pattern as the send log: heading, controls and rows inside
           a single surface rather than a stack of separate cards. */}
-      <section className="mt-8 overflow-hidden rounded-lg border border-neutral-200 bg-surface dark:border-neutral-800">
+      <section className="group mt-8 overflow-hidden rounded-lg border border-neutral-200 bg-surface dark:border-neutral-800">
       <div className="border-b border-neutral-200 px-5 py-4 dark:border-neutral-800">
 
       {/* A plain form: search lives in the URL, so a result is a shareable link and
@@ -190,26 +182,26 @@ export default async function MembersPage({
         {Object.entries(MEMBERSHIP).map(([key, m]) => {
           const active = activeMembership === key
           return (
-            <Link
+            <Chip
               key={key}
               // Clicking the active chip deselects it and falls back to everyone,
               // like the other two rows. Every chip on this screen behaves the same
               // way, so nobody has to remember which ones toggle.
               href={link({ membership: active ? 'all' : key })}
-              title={active ? 'Clear this filter' : undefined}
-              className={chipClass(active)}
+              active={active}
             >
               {m.label}{' '}
               <span className="opacity-60">{membershipCounts[key]}</span>
-            </Link>
+            </Chip>
           )
         })}
-        <Link
+        <Chip
           href={link({ membership: 'all' })}
-          className={chipClass(activeMembership === 'all')}
+          active={activeMembership === 'all'}
+          clears={false}
         >
           Everyone <span className="opacity-60">{everyone.length}</span>
-        </Link>
+        </Chip>
       </div>
 
       {/* Only weekends with entries, from two weeks before until the Tuesday after —
@@ -222,17 +214,16 @@ export default async function MembersPage({
             {weekends.map((w) => {
               const active = w.firstDate === activeWeekend
               return (
-                <Link
+                <Chip
                   key={w.firstDate}
                   href={link(
                     active ? { weekend: '' } : { weekend: w.firstDate, membership: 'all' }
                   )}
-                  title={active ? 'Clear this filter' : undefined}
-                  className={chipClass(active)}
+                  active={active}
                 >
                   {weekendTitle(w)}{' '}
                   <span className="opacity-60">{entrantsOf(w.days.flatMap((d) => d.races))}</span>
-                </Link>
+                </Chip>
               )
             })}
           </div>
@@ -262,18 +253,17 @@ export default async function MembersPage({
         }).map((s) => {
           const active = s === activeState
           return (
-            <Link
+            <Chip
               key={s}
               // Clicking the active chip clears it. The whole chip is the control —
               // a small × inside a chip is a target you have to aim at, and these
               // get used on a phone.
               href={link({ filter: active ? '' : s })}
-              title={active ? 'Clear this filter' : undefined}
-              className={chipClass(active)}
+              active={active}
             >
               {CONSENT_STATE_LABEL[s]}{' '}
               <span className="opacity-60">{counts.get(s) ?? 0}</span>
-            </Link>
+            </Chip>
           )
         })}
       </div>
@@ -282,14 +272,13 @@ export default async function MembersPage({
       <div className="mt-2 flex flex-wrap gap-2">
         {/* A member without a USSA number cannot race, so this is an action list
             rather than a curiosity. Clicking it again clears it. */}
-        <Link
+        <Chip
           href={link({ missing: missingUsssa ? '' : 'usssa' })}
-          title={missingUsssa ? 'Clear this filter' : undefined}
-          className={chipClass(missingUsssa)}
+          active={missingUsssa}
         >
           Missing USSA number{' '}
           <span className="opacity-60">{missingUsssaCount}</span>
-        </Link>
+        </Chip>
       </div>
 
       {/* The send action. The list on screen decides who is considered, and consent
@@ -343,6 +332,7 @@ export default async function MembersPage({
 
       </div>
 
+      <div className="transition-opacity group-has-data-loading:opacity-40">
       {matches.length === 0 ? (
         <p className="px-5 py-10 text-center text-sm text-neutral-600">
           Nobody matches {query ? `“${query}”` : 'that filter'}.
@@ -507,6 +497,7 @@ export default async function MembersPage({
           </ul>
         </>
       )}
+      </div>
 
       </section>
     </main>

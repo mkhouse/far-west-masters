@@ -836,6 +836,13 @@ The app is hosted on Vercel, built from the `main` branch of this repository.
 | Install command | `npm install --prefix=..` | Installs from the workspace root so `@fwm/results-engine` resolves |
 | Environment scope | **Production only** | See below |
 
+### Where it runs
+
+`web/vercel.json` runs the app in San Francisco (`sfo1`), beside the database in northern
+California (`us-west-1`). It ran in Washington DC until 29 November 2026, and every page
+paid for each database trip across the country: a Members chip makes several in a row. If
+the database ever moves, move this with it. Delete the file to go back to the default.
+
 ### Environment variables
 
 The eight variables are listed and explained in `web/.env.example`. Values live in

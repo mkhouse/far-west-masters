@@ -137,13 +137,15 @@ export async function membershipContext(now = new Date()): Promise<{
   freshness: ImportFreshness
 }> {
   const db = supabaseAdmin()
-  const settings = await seasonSettings()
+  const [settings, imports] = await Promise.all([
+    seasonSettings(),
+    db
+      .from('membership_imports')
+      .select('season, imported_at')
+      .order('imported_at', { ascending: false })
+      .then((r) => r.data),
+  ])
   const currentSeason = seasonFor(now, settings.membershipYearStart)
-
-  const { data: imports } = await db
-    .from('membership_imports')
-    .select('season, imported_at')
-    .order('imported_at', { ascending: false })
 
   const rows = (imports ?? []) as Array<{ season: string; imported_at: string }>
   const display = displaySeason(currentSeason, [...new Set(rows.map((r) => r.season))])

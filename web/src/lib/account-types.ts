@@ -6,7 +6,7 @@
  */
 export const ADMIN_ONLY = [
   { area: 'schedule', text: 'import the race schedule and choose the active season' },
-  { area: 'season', text: 'change the season’s scoring rules' },
+  { area: 'season', text: 'see and change the season’s scoring rules' },
   { area: 'groups', text: 'create and change messaging groups' },
   { area: 'officers', text: 'decide who has access' },
 ]
@@ -26,7 +26,6 @@ export const ACCOUNT_TYPES: Array<{ name: string; intro?: string; can: string[] 
       'import membership, race entries and results',
       'recalculate standings and set live-timing ids',
       'edit message templates',
-      'see the season’s scoring rules, without changing them',
     ],
   },
   {

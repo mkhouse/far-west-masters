@@ -26,19 +26,13 @@ import type { WeekendRace } from './race-weekends'
 export async function loadWeekendRaces(): Promise<WeekendRace[]> {
   const db = supabaseAdmin()
 
-  const { data: season } = await db
-    .from('seasons')
-    .select('id')
-    .eq('active', true)
-    .maybeSingle()
-  if (!season) return []
-
+  // The active season's, in one trip rather than two.
   const { data: rows } = await db
     .from('races')
     .select(
-      'id, name, date, discipline, venue, race_entries(person_id, people!inner(phone, opted_out_at, sms_never, opt_in_at, intro_sent_at))'
+      'id, name, date, discipline, venue, seasons!inner(active), race_entries(person_id, people!inner(phone, opted_out_at, sms_never, opt_in_at, intro_sent_at))'
     )
-    .eq('season_id', season.id)
+    .eq('seasons.active', true)
     .neq('status', 'canceled')
     .order('date', { ascending: true })
 

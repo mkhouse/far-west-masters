@@ -8,14 +8,12 @@ export function SeasonForm({
   bestN,
   minStarts,
   counting,
-  isAdmin,
 }: {
   seasonId: string
   /** Pre-filled with the computed value when nothing is set yet. */
   bestN: number
   minStarts: number
   counting: number
-  isAdmin: boolean
 }) {
   const [result, action, pending] = useActionState<SaveResult | null, FormData>(
     saveSeasonRules,
@@ -79,19 +77,13 @@ export function SeasonForm({
         </p>
       )}
 
-      {isAdmin ? (
-        <button
-          type="submit"
-          disabled={pending}
-          className="rounded-md border border-fwm-navy/40 bg-fwm-navy/5 px-3 py-1.5 text-sm font-medium disabled:opacity-40"
-        >
-          {pending ? 'Saving…' : 'Save these rules'}
-        </button>
-      ) : (
-        <p className="text-sm text-neutral-600">
-          Only an admin can change how a season is scored.
-        </p>
-      )}
+      <button
+        type="submit"
+        disabled={pending}
+        className="rounded-md border border-fwm-navy/40 bg-fwm-navy/5 px-3 py-1.5 text-sm font-medium disabled:opacity-40"
+      >
+        {pending ? 'Saving…' : 'Save these rules'}
+      </button>
     </form>
   )
 }

@@ -93,6 +93,7 @@ export const GROUPS: Group[] = [
       },
       {
         href: '/admin/season',
+        adminOnly: true,
         title: 'Season setup',
         description: 'Scoring rules. Nothing scores until they are set.',
       },

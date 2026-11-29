@@ -55,7 +55,7 @@ const groupLabel = (g: string) =>
     : `${g.startsWith('F') ? 'Women' : 'Men'} Class ${g.slice(1)}`
 
 export default async function StandingsPage() {
-  await requireAppUser()
+  const appUser = await requireAppUser()
   const db = supabaseAdmin()
 
   const { data: season } = await db
@@ -164,11 +164,18 @@ export default async function StandingsPage() {
           <p className="font-medium text-fwm-amber-text">Best-N may be out of date</p>
           <p className="mt-1 text-neutral-700 dark:text-neutral-300">
             The season is set to best {season.best_n}, but {races.length} races now count, which
-            the club&rsquo;s 75% rule makes best {bestNFor(races.length)}. Check it on{' '}
-            <Link href="/admin/season" className="text-fwm-navy underline">
-              Season setup
-            </Link>
-            .
+            the club&rsquo;s 75% rule makes best {bestNFor(races.length)}.{' '}
+            {appUser.role === 'admin' ? (
+              <>
+                Check it on{' '}
+                <Link href="/admin/season" className="text-fwm-navy underline">
+                  Season setup
+                </Link>
+                .
+              </>
+            ) : (
+              'Ask an admin to check it.'
+            )}
           </p>
         </div>
       )}

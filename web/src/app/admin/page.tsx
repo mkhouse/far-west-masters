@@ -93,8 +93,8 @@ export default async function AdminPage() {
       </p>
       {!isAdmin && (
         <p className="mt-3 text-sm text-neutral-600">
-          Your account is a processor. The schedule, messaging groups and officer accounts
-          are for admins.
+          Your account is a processor. The schedule, season setup, messaging groups and
+          officer accounts are for admins.
           {adminNames.length > 0
             ? ` Ask ${adminNames.length === 1 ? adminNames[0] : `${adminNames.slice(0, -1).join(', ')} or ${adminNames[adminNames.length - 1]}`} if you need them.`
             : ' Ask whoever set up your account if you need them.'}
