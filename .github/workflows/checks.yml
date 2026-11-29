@@ -30,7 +30,7 @@ jobs:
       # provides, separate from the Node this project builds on. GitHub deprecated the
       # Node 20 runtime for actions and was already forcing v4 onto Node 24. This only
       # changes GitHub's plumbing — `node-version` below is what our code runs on.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v5
         with:
