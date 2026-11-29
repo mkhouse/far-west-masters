@@ -553,7 +553,9 @@ and the field appears inline, saves to your account, and fills itself in.
 
 ### When a member replies
 
-The reply is forwarded to whichever officer was named on that message, as:
+The reply is forwarded to whichever officer was named on that message. **Replies go to**
+on the compose screen shows the number each officer's would go to, from their member
+record. It arrives as:
 
 ```
 From Ada Lovelace +15305550142 (re: Sugar Bowl start times): See you at 9

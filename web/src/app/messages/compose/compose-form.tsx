@@ -31,6 +31,7 @@ import { TemplatePicker, type RaceOption } from './template-picker'
 import { PersonPicker, type PersonOption } from './person-picker'
 import { SaveAsTemplate } from './save-as-template'
 import { resolveAudienceAction } from './audience'
+import { formatPhone } from '@/lib/format'
 import type { WeekendOption } from '@/lib/race-weekends'
 
 export interface Officer {
@@ -511,7 +512,7 @@ export function ComposeForm({
             <option value="">Default forwarding number</option>
             {officers.map((o) => (
               <option key={o.id} value={o.id}>
-                {o.name}
+                {o.name} · {formatPhone(o.phone)}
               </option>
             ))}
           </select>
