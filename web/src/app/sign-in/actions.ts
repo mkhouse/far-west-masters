@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation'
 import { supabaseServer } from '@/lib/supabase/server'
-import { isUnknownAddress, signInErrorMessage } from '@/lib/sign-in-errors'
+import { isTooSoon, isUnknownAddress, signInErrorName } from '@/lib/sign-in-errors'
 
 /**
  * Send a magic-link sign-in email.
@@ -23,7 +23,7 @@ export async function requestMagicLink(formData: FormData) {
   // for why, and where officers land instead.
 
   if (!email) {
-    redirect(`/sign-in?error=${encodeURIComponent('Enter an email address.')}`)
+    redirect('/sign-in?error=no_email')
   }
 
   const supabase = await supabaseServer()
@@ -51,27 +51,22 @@ export async function requestMagicLink(formData: FormData) {
     },
   })
 
-  // An address with no account gets the same page as one with: see isUnknownAddress.
-  if (error && !isUnknownAddress(error)) {
+  // An address with no account gets the same page as one with, and so does one that
+  // asked a moment ago: see isUnknownAddress and isTooSoon.
+  if (error && !isUnknownAddress(error) && !isTooSoon(error)) {
     // Surface transport failures (misconfigured SMTP, rate limits) rather than
     // claiming success — those are operator problems worth seeing.
     //
-    // But only when Supabase says something. It does not always: when the mailbox
-    // password changed on 2 November 2026 the message came back as the literal
-    // string "{}", and the page rendered a red "{}" with no other clue. The real
-    // cause, `535 "5.7.8 Error: authentication failed"`, was in Supabase's auth logs
-    // and nowhere else. See lib/sign-in-errors.ts.
-    //
-    // The raw error goes to the server log either way, so the detail is recoverable
-    // from Vercel without going to Supabase — and without printing SMTP internals
-    // onto a page anyone can load.
+    // The page says which kind. The raw error goes to the server log, so the detail is
+    // recoverable from Vercel without printing SMTP internals onto a page anyone can
+    // load. See lib/sign-in-errors.ts.
     console.error('[sign-in] magic link failed', {
       code: error.code,
       status: error.status,
       message: error.message,
     })
 
-    redirect(`/sign-in?error=${encodeURIComponent(signInErrorMessage(error.message))}`)
+    redirect(`/sign-in?error=${signInErrorName(error.message)}`)
   }
 
   redirect('/sign-in?sent=1')

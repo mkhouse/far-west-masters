@@ -60,10 +60,9 @@ export async function linkSubmission(formData: FormData): Promise<ActionResult> 
   // Both of these text the member.
   if (officer.viewingAs) return { ok: false, error: NO_TEXTS_WHILE_VIEWING }
   const id = String(formData.get('submission_id') ?? '')
-  // The officer's override, for a number that is visibly a typo. Absent by default:
-  // the form's number wins unless somebody says otherwise. See resolvePhone.
-  const keepExistingPhone = formData.get('keep_phone') === 'on'
-  const keepExistingEmail = formData.get('keep_email') === 'on'
+  // Absent by default: what is on file stays unless the officer chooses the form's.
+  const usePhone = formData.get('use_phone') === 'on'
+  const useEmail = formData.get('use_email') === 'on'
 
   const sub = await getSubmission(id)
   if (!sub) return { ok: false, error: 'That submission has already been dealt with.' }
@@ -92,23 +91,38 @@ export async function linkSubmission(formData: FormData): Promise<ActionResult> 
   if (!person.opt_in_at) updates.opt_in_at = sub.created_at
   // A STOP is not cleared here either. Only a START text does that, because only the
   // phone itself can send one. See lib/opt-in-rules.ts.
-  if (!person.usssa && sub.usssa) updates.usssa = sub.usssa
+  let usssaNote: string | null = null
+  if (!person.usssa && sub.usssa) {
+    // Unique, so a clash would lose the consent written alongside it. Left out instead,
+    // and said: a digit out must not stop somebody being linked.
+    const { data: clash } = await db
+      .from('people')
+      .select('first_name, last_name')
+      .eq('usssa', sub.usssa)
+      .maybeSingle()
+    if (clash) {
+      usssaNote = `USSA number ${sub.usssa} was not added: it belongs to ${clash.first_name} ${clash.last_name}.`
+    } else updates.usssa = sub.usssa
+  }
 
-  // The email from the form wins unless the officer says otherwise. This is the only
-  // path that replaces one: the form holds a different address for this decision.
-  const decidedEmail = resolveEmail(person, sub, keepExistingEmail)
+  // Only when the officer chose it, or there was none. This is the only path that
+  // changes one: the form holds it for this decision.
+  const decidedEmail = resolveEmail(person, sub, useEmail)
   if (decidedEmail.email && decidedEmail.email !== person.email) {
     updates.email = decidedEmail.email
   }
 
-  // The number they just gave us wins over the one on file — see resolvePhone for
-  // why. This is the only place the two can disagree, because the public form
-  // matches on phone and the review queue can match on email or USSA.
-  const decided = resolvePhone(person, sub, keepExistingPhone)
+  // This is the only place the two can disagree, because the public form matches on
+  // phone and the review queue can match on email or USSA.
+  const decided = resolvePhone(person, sub, usePhone)
   const phone = decided.phone
   if (phone && phone !== person.phone) updates.phone = phone
 
-  await db.from('people').update(updates).eq('id', person.id)
+  const { error: saveError } = await db.from('people').update(updates).eq('id', person.id)
+  // No consent on the record, so no text and nothing marked as done.
+  if (saveError) {
+    return { ok: false, error: `Nothing was saved or sent: ${saveError.message}` }
+  }
 
   await db
     .from('opt_in_submissions')
@@ -141,6 +155,7 @@ export async function linkSubmission(formData: FormData): Promise<ActionResult> 
     decidedEmail.changed
       ? `Email updated from ${decidedEmail.from} to ${decidedEmail.email} — the address given on the form.`
       : null,
+    usssaNote,
   ].filter(Boolean) as string[]
   const phoneNote = notes.length > 0 ? notes.join(' ') : null
 

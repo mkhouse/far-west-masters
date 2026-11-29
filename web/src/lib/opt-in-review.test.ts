@@ -206,16 +206,15 @@ describe('findMatch', () => {
 })
 
 describe('resolvePhone — which number wins', () => {
-  // The rule: the number typed into the form beats the number on file. Somebody
-  // filling in a page headed "register your mobile number" is saying where they want
-  // texts, and that is more recent and more direct than an imported value.
+  // The rule: what is on file stays unless the officer chooses the form's (true).
   //
   // This is pure, so unlike the matcher above it needs no stub at all.
 
-  it('takes the number from the form over the one on file', () => {
+  it('takes the number from the form when the officer chooses it', () => {
     const decided = resolvePhone(
       { phone: '+15305551234' },
-      { phone: '+15305559999', phone_raw: '(530) 555-9999' }
+      { phone: '+15305559999', phone_raw: '(530) 555-9999' },
+      true
     )
     expect(decided.phone).toBe('+15305559999')
     expect(decided.changed).toBe(true)
@@ -255,18 +254,18 @@ describe('resolvePhone — which number wins', () => {
   it('normalises the raw text when no normalised number was stored', () => {
     const decided = resolvePhone(
       { phone: '+15305551234' },
-      { phone: null, phone_raw: '1 (530) 555-9999' }
+      { phone: null, phone_raw: '1 (530) 555-9999' },
+      true
     )
     expect(decided.phone).toBe('+15305559999')
     expect(decided.changed).toBe(true)
   })
 
-  describe('the officer override', () => {
-    it('keeps the number on file when asked to', () => {
+  describe('unless the officer chooses', () => {
+    it('keeps the number on file', () => {
       const decided = resolvePhone(
         { phone: '+15305551234' },
-        { phone: '+15305559999', phone_raw: '(530) 555-9999' },
-        true
+        { phone: '+15305559999', phone_raw: '(530) 555-9999' }
       )
       expect(decided.phone).toBe('+15305551234')
       expect(decided.changed).toBe(false)
@@ -275,8 +274,7 @@ describe('resolvePhone — which number wins', () => {
     it('still fills a blank, since there is nothing to keep', () => {
       const decided = resolvePhone(
         { phone: null },
-        { phone: '+15305559999', phone_raw: '(530) 555-9999' },
-        true
+        { phone: '+15305559999', phone_raw: '(530) 555-9999' }
       )
       expect(decided.phone).toBe('+15305559999')
     })
@@ -287,7 +285,7 @@ describe('resolvePhone — which number wins', () => {
     // would record a phone number that never moved.
     const cases = [
       resolvePhone({ phone: null }, { phone: '+15305559999', phone_raw: 'x' }),
-      resolvePhone({ phone: '+15305551234' }, { phone: null, phone_raw: 'x' }),
+      resolvePhone({ phone: '+15305551234' }, { phone: null, phone_raw: 'x' }, true),
       resolvePhone({ phone: '+15305551234' }, { phone: '+15305551234', phone_raw: 'x' }),
     ]
     for (const c of cases) expect(c.from).toBeNull()
@@ -295,29 +293,28 @@ describe('resolvePhone — which number wins', () => {
 })
 
 describe('resolveEmail — which address wins', () => {
-  // THE FORM WINS, including over an address already on file (Melissa, 2026-08-16).
-  //
-  // Until this existed the form recorded the address in opt_in_submissions and never
-  // touched the member record, so a member updating their email through the form was
-  // silently ignored — and the membership import would then offer to "correct" their
-  // new address back to the stale one AdminSkiRacing held.
-
-  it('takes the address from the form over the one on file', () => {
+  // What is on file stays unless the officer chooses the form's (true).
+  it('keeps the address on file', () => {
     const decided = resolveEmail({ email: 'old@example.com' }, { email: 'new@example.com' })
+    expect(decided).toEqual({ email: 'old@example.com', changed: false, from: null })
+  })
+
+  it('takes the address from the form when the officer chooses it', () => {
+    const decided = resolveEmail({ email: 'old@example.com' }, { email: 'new@example.com' }, true)
     expect(decided.email).toBe('new@example.com')
     expect(decided.changed).toBe(true)
     expect(decided.from).toBe('old@example.com')
   })
 
   it('reports no change when the two agree', () => {
-    const decided = resolveEmail({ email: 'same@example.com' }, { email: 'same@example.com' })
+    const decided = resolveEmail({ email: 'same@example.com' }, { email: 'same@example.com' }, true)
     expect(decided.changed).toBe(false)
     expect(decided.from).toBeNull()
   })
 
   it('ignores case when comparing', () => {
     // Nobody has changed their address by capitalising it.
-    const decided = resolveEmail({ email: 'Ada@Example.COM' }, { email: 'ada@example.com' })
+    const decided = resolveEmail({ email: 'Ada@Example.COM' }, { email: 'ada@example.com' }, true)
     expect(decided.changed).toBe(false)
   })
 
@@ -329,7 +326,7 @@ describe('resolveEmail — which address wins', () => {
   })
 
   it('keeps what is on file when the form gives nothing', () => {
-    const decided = resolveEmail({ email: 'ours@example.com' }, { email: '   ' })
+    const decided = resolveEmail({ email: 'ours@example.com' }, { email: '   ' }, true)
     expect(decided.email).toBe('ours@example.com')
     expect(decided.changed).toBe(false)
   })
@@ -340,7 +337,7 @@ describe('resolveEmail — which address wins', () => {
     const cases = [
       resolveEmail({ email: null }, { email: 'a@example.com' }),
       resolveEmail({ email: 'a@example.com' }, { email: '' }),
-      resolveEmail({ email: 'a@example.com' }, { email: 'a@example.com' }),
+      resolveEmail({ email: 'a@example.com' }, { email: 'a@example.com' }, true),
     ]
     for (const c of cases) expect(c.from).toBeNull()
   })

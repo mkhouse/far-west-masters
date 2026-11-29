@@ -99,7 +99,7 @@ function EmailField() {
   )
 }
 
-export function SignInForm({ next, error }: { next: string; error?: string }) {
+export function SignInForm({ next, error }: { next: string; error: string | null }) {
   return (
     <form action={requestMagicLink} className="mt-8 space-y-4">
       {/* Preserve where the officer was headed before being redirected here. */}

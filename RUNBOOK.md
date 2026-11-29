@@ -574,6 +574,10 @@ from that, and both are worth knowing before you do it:
 A reply inbox inside the app would fix both, and is the intended answer when replies
 become common enough to be a nuisance.
 
+**STOP** is recorded for everybody on the number that sent it. **START** and **UNSTOP**
+undo it. **YES** undoes it only from somebody who had opted out; from anybody else it is
+an ordinary reply. When two people share a number the forward names both.
+
 ### The opt-in form
 
 Members opt in at **fwm-messaging-optin.mkinthehouse.com** — a public page, the only
@@ -616,7 +620,8 @@ resubmitting the toll-free verification.
 | | |
 |---|---|
 | The phone number matches a member — any status | Linked, consent recorded, and the intro text sent immediately |
-| It matches, but the email is different | Consent recorded and intro sent; held for review to decide the email |
+| It matches, but gives an email or USSA number we do not hold | Consent recorded and intro sent; held for review to decide the rest |
+| It matches, but consent could not be saved | Held for review; nothing sent |
 | It matches somebody who texted STOP | Held for review; nothing changed, nothing sent |
 | No match | Held as pending for review; nothing created, nothing sent |
 
@@ -634,7 +639,7 @@ Decisions built into it, all of them deliberate:
   then the form opted them back in, while Twilio went on blocking the number.)
 - **The form never replaces an email address.** A different one waits for review. The
   intro still goes out and consent is still recorded, so the form's promise holds. A
-  blank email is filled in.
+  blank email waits too, since 2026-11-29: officers are invited at the address on file.
 - **What this does not prove** is that the person holds the phone. Somebody could still
   submit a known member's number and trigger that member's one intro text.
 - **Answers have a maximum length** (`web/src/lib/opt-in-rules.ts`).
@@ -645,8 +650,8 @@ Decisions built into it, all of them deliberate:
 - **The automatic intro appears in the send log** like any other message, attributed
   to "Opt-in form (automatic)" so nobody thinks an officer sent it. It is marked as
   consent-incomplete, which is correct: that send is what completes it.
-- **A missing USSA number is filled in** from the form when one is supplied, but an
-  existing number is never overwritten.
+- **A missing USSA number waits for review**, since 2026-11-29. An existing one is never
+  overwritten. An answer that is not digits, with or without letters in front, is refused.
 - **Repeat submissions from the same number within 10 minutes are ignored** — that
   is somebody pressing the button twice.
 - **Spam is handled with a hidden honeypot field, not a CAPTCHA.** A CAPTCHA defeats
@@ -666,7 +671,7 @@ forgotten. Three groups, with three different answers:
 
 | Group | What it means | What to do |
 |---|---|---|
-| **Waiting for a decision** | The form could not match them to a member, or gave a different email, or they had texted STOP | Review below — link, add as new, or reject |
+| **Waiting for a decision** | The form could not match them to a member, or it gave an email or USSA number we do not hold, or they had texted STOP | Review below — link, add as new, or reject |
 | **Waiting for their intro text** | They opted in and the club never replied | Send it. One link on the page preselects the audience |
 | **Intro failed — bad number** | A carrier permanently rejected the text | **Not another text.** Email them or phone them and get a working mobile |
 
@@ -713,16 +718,16 @@ Notes on the decisions built in:
 - **Consent is dated to the submission, not to the review.** The member agreed when
   they filled in the form; the delay is ours, and stamping an officer's convenience
   onto a member's decision would make the record wrong.
-- **The number on the form wins over the number on file.** The opt-in page asks
-  members to register the mobile they want texts on, so a different number is a
-  deliberate statement, more recent and more direct than anything imported from
-  AdminSkiRacing. It also matters practically: Twilio blocks opt-outs *per number*, so
-  somebody who texted STOP from an old handset can only be reached on the new one.
-  The card says which number will be used before you click, and offers "keep the
-  number on file" for when the new one is visibly a typo. The change is recorded on
-  the submission until #59's audit trail replaces that.
-- **A different email is used only if you link it**, and the card offers "keep" for
-  when it looks wrong.
+- **What is on file stays unless you choose the form's** (Melissa, 2026-11-29; until
+  then the form's won). A stranger who knows a member's email could submit the form with
+  a phone of their own. The card shows both, and has a button for each choice. The form's
+  number is often right: it is where they asked to be texted, and somebody who texted
+  STOP from an old handset can only be reached on the new one, because Twilio blocks
+  *per number*. If you keep the number on file, the intro goes to it. A change is
+  recorded on the submission until #59's audit trail replaces that.
+- **Linking adds an email, mobile or USSA number where there was none**, and the card
+  says so first. If it looks wrong, reject it; consent already recorded stays. A USSA
+  number that belongs to somebody else is left out, and the result says whose it is.
 - **Linking does not undo a STOP**, and says so. They need to text START.
 - **A rejection needs a reason.** Six months on, "rejected" with no explanation is
   indistinguishable from a mistake, and the same junk submission gets re-examined
@@ -891,7 +896,11 @@ Vercel (Settings → Environment Variables) and in `web/.env.local` locally.
 **Scope them to Production only, never Preview.** A preview deployment is built from
 any branch, including an unfinished one. Given production credentials it would hold
 the real member database and be able to send real texts. Preview builds are meant to
-be harmless; that is what makes them so.
+be harmless; that is what makes them so. Dependabot's branches are built this way too, so
+a bad package would hold them as well.
+
+Check the scope, do not assume it: on 2026-11-29 the service role key and the four Twilio
+settings were found set for Preview as well, since the project was created.
 
 ### Changing the domain
 
@@ -964,8 +973,8 @@ should always say `NO — correct`.
 | Sign-in emails never arrive | Custom SMTP not enabled — the built-in mailer allows about two per hour, project-wide, and cannot be raised |
 | Sign-in hangs ~30s, then "email rate limit exceeded" | The SMTP host is not answering. A web domain and its mail server are different machines: use the provider's mail host (`smtp.dreamhost.com`), not the domain itself |
 | SMTP fails as though the password were wrong | Username must be the **full email address**, not the part before the @ |
-| A red `{}` on the sign-in page, or any empty error | Supabase failed to send and did not say why. **The real error is in Supabase's auth logs, not on the page.** This happened on 2 November 2026 when the password on the `mkinthehouse.com` mailbox changed: the logs showed `535 "5.7.8 Error: authentication failed"` and the page showed `{}`. Fix the password at Authentication → Emails → SMTP Settings. The page now says this in words, and the raw error is also logged to Vercel |
-| Two sign-in attempts in a row both fail | "Minimum interval per user" (Authentication → Rate Limits) is 60s, separate from the hourly cap. Wait a minute between attempts when testing |
+| A red `{}` on the sign-in page, or any empty error | Supabase failed to send and did not say why. **The real error is in Supabase's auth logs, not on the page.** This happened on 2 November 2026 when the password on the `mkinthehouse.com` mailbox changed: the logs showed `535 "5.7.8 Error: authentication failed"` and the page showed `{}`. Fix the password at Authentication → Emails → SMTP Settings. The page now shows only its own wording, and the raw error is logged to Vercel |
+| Two sign-in attempts in a row both fail | "Minimum interval per user" (Authentication → Rate Limits) is 60s, separate from the hourly cap. The second request sends nothing and stops the first link working. The page looks the same either way, so that it does not say who is an officer. Wait a minute, then ask once |
 | Edited an auth email template, but sends still use the old one | Supabase caches templates for a few minutes. The dashboard preview updates immediately, which makes it look like the change is live. Wait, then send one test — repeated attempts only burn the rate limit |
 | Sign-in link says "expired" on a first click, AND delivery reports stopped | Both at once means `NEXT_PUBLIC_SITE_URL` has no value in the build — almost certainly marked Sensitive in Vercel. See Environment variables above |
 | Sign-in link says "expired" on a first click | The code did not reach `/auth/callback`. Supabase falls back to the **Site URL** whenever the redirect it was asked for is not in the allow list. Check Redirect URLs contains `<site>/auth/callback` exactly |
@@ -1092,14 +1101,17 @@ files — and so that what is *not* guaranteed is equally visible.
 | **Race weekends in Send to** | `web/src/lib/race-weekends.test.ts`, `directory.test.ts`, `audience-record.test.ts` | They appear and go exactly when the Members chips do, count each person once, and the duplicate check tells one race or filter from another. |
 | **Filtered texts** | `web/src/lib/directory.test.ts` | The directory and the send mean the same people by a filter, including current members and race weekends. |
 | **Opt-in matching** | `web/src/lib/opt-in-review.test.ts` | A submission is matched to a member on mobile, then email, then USSA number — in that order, because a USSA number typed on a public form is the one most likely to be a digit out. A number that failed to normalise is tried again rather than left lost. Nothing matches on a value the submission never gave, and a wildcard such as `%@%` matches nobody. |
-| **What the opt-in form may change** | `web/src/lib/opt-in-rules.test.ts` | It never clears a STOP and never replaces an email. Either one waits for review. |
+| **What the opt-in form may change** | `web/src/lib/opt-in-rules.test.ts` | It records consent and nothing else. A STOP, an email or a USSA number waits for review. |
+| **The opt-in form's submit** | `web/src/app/opt-in/actions.test.ts` | No text without consent saved. Nobody is thanked for a submission that was not saved. |
+| **Replies** | `web/src/app/api/twilio/inbound/route.test.ts`, `lib/sms/keywords.test.ts` | Unsigned requests write nothing. A STOP is recorded for everybody on the number, even when looking them up fails. A YES is a reply unless they had opted out. |
+| **The sign-in gate** | `web/src/proxy.test.ts` | With no Supabase settings, officer pages go to sign-in. |
 | **Email lookups** | `web/src/lib/email-match.test.ts` | Escaped, then compared exactly, so an address is never read as a pattern. |
 | **No real people** | `web/src/lib/no-personal-data.test.ts` | Every tracked text file. Unknown email addresses, phone numbers and member numbers fail. Names cannot be checked. |
 | **Which pages need a sign-in** | `web/src/lib/protected-paths.test.ts` | Every top-level route is either protected or named as public; a new one fails the test until somebody decides. |
 | **Redirects after saving** | `web/src/lib/safe-path.test.ts` | Only a path on this site, including the spellings browsers read as another site. |
 | **Who is waiting** | `web/src/lib/waiting.test.ts` | The three waiting states stay disjoint, and somebody whose intro was permanently rejected is listed as that rather than as "needs an intro text" — they need a phone call, not another send. Longest wait sorts first. Somebody introduced since a failure is not listed at all. |
 | **The opt-in hostname** | `web/src/lib/opt-in-host.test.ts` | Which hosts serve only the form. Only the leftmost label counts, so nothing to the right of the first dot can qualify a hostname. The application's own hosts never match. |
-| **Empty sign-in errors** | `web/src/lib/sign-in-errors.test.ts` | An error message that says nothing is replaced with one that does. A message that already says something is passed through unchanged. |
+| **Sign-in errors** | `web/src/lib/sign-in-errors.test.ts` | The page shows only its own wording, whatever the address says. An unknown address, and asking again too soon, look like success. |
 | **Phone normalisation** | `web/src/lib/phone.test.ts` | Every shape found in the roster exports normalises to the same number. Anything that is not a ten-digit North American number is refused rather than half-accepted. |
 | **Message templates** | `web/src/lib/templates.test.ts` | An unfilled blank stays visible in the message and is reported, rather than being dropped to make the message look finished — including when the value supplied is empty or blank, which is the officer-with-no-contact-number case. Substitution is one pass, so nothing a member or officer types can be re-read as a placeholder. A placeholder nothing can fill is left as written rather than sent silently. `{officer phone}` is sourced from the officer, never from the member being contacted. |
 | **Schedule parsing** | `web/src/lib/schedule-parse.test.ts` | Both archived seasons as fixtures. Every row is found, including ones without closing tags that a regex silently drops. A wrong season year is caught by the page's own weekday annotations. `SGx2` is two races; `SG (2x points)` is one race worth double. A row that does not say which day is refused, not guessed. |

@@ -11,6 +11,7 @@
  * successfully still sees nothing. See lib/auth.ts.
  */
 
+import { signInErrorText } from '@/lib/sign-in-errors'
 import { SignInForm } from './sign-in-form'
 
 export default async function SignInPage({
@@ -45,11 +46,12 @@ export default async function SignInPage({
           <p className="font-medium">Check your email</p>
           <p className="mt-1 text-neutral-600 dark:text-neutral-400">
             If that address is registered, a sign-in link is on its way. The link is
-            single-use and expires shortly.
+            single-use and expires shortly. If you asked twice within a minute,
+            neither will work: wait a minute and ask once more.
           </p>
         </div>
       ) : (
-        <SignInForm next={params.next ?? '/'} error={params.error} />
+        <SignInForm next={params.next ?? '/'} error={signInErrorText(params.error)} />
       )}
 
       <p className="mt-8 text-sm text-neutral-600">

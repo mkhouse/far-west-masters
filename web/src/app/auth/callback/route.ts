@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
   const next = requested.startsWith('/') && !requested.startsWith('//') ? requested : '/'
 
   if (!code) {
-    return NextResponse.redirect(`${origin}/sign-in?error=Missing+sign-in+code`)
+    return NextResponse.redirect(`${origin}/sign-in?error=no_code`)
   }
 
   const supabase = await supabaseServer()
@@ -30,9 +30,7 @@ export async function GET(request: NextRequest) {
   if (error) {
     // Usually an expired or already-used link — both are normal and worth saying
     // plainly rather than showing a generic failure.
-    return NextResponse.redirect(
-      `${origin}/sign-in?error=${encodeURIComponent('That sign-in link has expired or was already used. Request another.')}`
-    )
+    return NextResponse.redirect(`${origin}/sign-in?error=link_expired`)
   }
 
   return NextResponse.redirect(`${origin}${next}`)

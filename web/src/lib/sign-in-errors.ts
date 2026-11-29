@@ -1,35 +1,31 @@
 /**
- * What to show an officer when a sign-in email fails to send.
+ * What the sign-in page says when it cannot send a link, or a link does not work.
  *
- * Pure string handling, deliberately not `server-only` — same reasoning as
- * format.ts and phone.ts.
+ * Pure, deliberately not `server-only` — same reasoning as format.ts and phone.ts.
  *
- * WHY THIS EXISTS. The sign-in action showed `error.message` from Supabase verbatim.
- * On 2 November 2026 the mailbox password changed, Supabase returned an error whose
- * message was the literal string "{}", and the page rendered a red "{}" and nothing
- * else. The real cause — `535 "5.7.8 Error: authentication failed"` — existed only in
- * Supabase's own auth logs, which you have to know to go looking for.
- *
- * An error message that says nothing is worse than no error message: it reads as the
- * application being broken in some unknowable way, and gives whoever sees it nowhere
- * to start.
- *
- * WHAT THIS DOES NOT DO: invent a cause. "{}" means Supabase declined to say what
- * went wrong, and the honest reply is that sending failed and where the real answer
- * is kept — not a guess at which of several things it was.
+ * THE PAGE SHOWS ONLY THESE WORDS, chosen by name in the address. It used to show
+ * whatever the address said, so a link could put a stranger's words on the officers'
+ * sign-in page. And it used to show Supabase's own message, which on 2 November 2026 was
+ * the literal string "{}" when the mailbox password changed. The real cause was in
+ * Supabase's auth logs; the raw message is logged to Vercel too.
  */
 
-/**
- * Messages that carry no information, whatever they look like.
- *
- * `{}` is a JSON body with no recognised error field; `[object Object]` is the same
- * failure one layer up. Both mean "something went wrong and nobody said what".
- */
-const EMPTY_MESSAGES = new Set(['', '{}', '[]', '[object object]', 'null', 'undefined'])
+const SIGN_IN_ERRORS = {
+  no_email: 'Enter an email address.',
+  bad_email: 'That does not look like an email address. Check it and try again.',
+  rate_limited: 'Email rate limit exceeded. Wait a while, then try again.',
+  send_failed:
+    'Could not send the sign-in email. This is a problem at our end, not with your ' +
+    'address — the email service is refusing to send. See RUNBOOK.md ' +
+    '("Sign-in emails never arrive") for where to look.',
+  no_code: 'That link is missing its sign-in code. Request another.',
+  link_expired: 'That sign-in link has expired or was already used. Request another.',
+} as const
+export type SignInError = keyof typeof SIGN_IN_ERRORS
 
-/** Is this message worth showing to the person who just pressed the button? */
-export function isUselessErrorMessage(raw: string | null | undefined): boolean {
-  return EMPTY_MESSAGES.has(String(raw ?? '').trim().toLowerCase())
+/** Null for a name that is not one of ours. */
+export function signInErrorText(name: string | undefined): string | null {
+  return name && Object.hasOwn(SIGN_IN_ERRORS, name) ? SIGN_IN_ERRORS[name as SignInError] : null
 }
 
 /**
@@ -47,21 +43,22 @@ export function isUnknownAddress(error: { code?: string; message?: string }): bo
 }
 
 /**
- * The message to put on the sign-in page.
+ * Did this address ask again within the minute?
  *
- * A meaningful message from Supabase is passed through — "email rate limit exceeded"
- * and "you can only request this after 48 seconds" are exactly what somebody needs to
- * read, and replacing them with something vaguer would be a downgrade.
+ * Only an address with an account is ever told so, so this must look like success too.
+ * The page tells everybody to wait and ask again, because asking replaces the browser's
+ * half of the sign-in, so the first link no longer works either.
  *
- * An empty one is replaced with a statement of what is actually known: the email did
- * not send, it is not the officer's fault, and the detail is in the auth logs.
+ * Told by its words: the project-wide limit has the same code, and is worth seeing.
  */
-export function signInErrorMessage(raw: string | null | undefined): string {
-  if (!isUselessErrorMessage(raw)) return String(raw).trim()
+export function isTooSoon(error: { message?: string }): boolean {
+  return /only request this (after|once every)/i.test(error.message ?? '')
+}
 
-  return (
-    'Could not send the sign-in email. This is a problem at our end, not with your ' +
-    'address — the email service is refusing to send. See RUNBOOK.md ' +
-    '("Sign-in emails never arrive") for where to look.'
-  )
+/** Which of our messages fits. "{}" and anything unrecognised is send_failed. */
+export function signInErrorName(raw: string | null | undefined): SignInError {
+  const message = String(raw ?? '')
+  if (/rate limit/i.test(message)) return 'rate_limited'
+  if (/invalid format|email.*is invalid/i.test(message)) return 'bad_email'
+  return 'send_failed'
 }

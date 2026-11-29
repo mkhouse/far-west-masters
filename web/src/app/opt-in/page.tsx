@@ -12,7 +12,7 @@
 
 import type { Metadata } from 'next'
 import { supabaseAdmin } from '@/lib/supabase/admin'
-import { OPT_IN_LIMITS } from '@/lib/opt-in-rules'
+import { OPT_IN_LIMITS, optInErrorText } from '@/lib/opt-in-rules'
 import { formatPhone } from '@/lib/format'
 import { submitOptIn } from './actions'
 import { SubmitButton } from '../submit-button'
@@ -29,7 +29,8 @@ export default async function OptInPage({
 }: {
   searchParams: Promise<{ done?: string; error?: string }>
 }) {
-  const { done, error } = await searchParams
+  const { done, error: errorName } = await searchParams
+  const error = optInErrorText(errorName)
   const clubNumber = process.env.TWILIO_FROM_NUMBER
 
   // Wording an admin can change without a deploy — see migration 0024.

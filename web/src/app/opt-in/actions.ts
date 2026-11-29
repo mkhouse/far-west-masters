@@ -18,14 +18,14 @@
  *
  * With no match, the submission waits for the review queue. Nothing is created and
  * nothing is sent: an unmatched submission is a question for a human. So is one that
- * would undo a STOP or replace an email address — see lib/opt-in-rules.ts.
+ * would undo a STOP or change anything but consent — see lib/opt-in-rules.ts.
  */
 
 import { redirect } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { toE164 } from '@/lib/phone'
 import { sendIntro } from '@/lib/intro'
-import { decideOptIn, tooLong } from '@/lib/opt-in-rules'
+import { decideOptIn, readUsssa, tooLong, type OptInError } from '@/lib/opt-in-rules'
 
 /** How recently the same number must have submitted to be treated as a repeat. */
 const DUPLICATE_WINDOW_MINUTES = 10
@@ -46,21 +46,20 @@ export async function submitOptIn(formData: FormData) {
   const usssaRaw = String(formData.get('usssa') ?? '').trim()
   const consented = formData.get('consent') === 'on'
 
-  const fail = (msg: string) =>
-    redirect(`/opt-in?error=${encodeURIComponent(msg)}`)
+  const fail = (error: OptInError): never => redirect(`/opt-in?error=${error}`)
 
-  if (!first || !last) fail('Please give your first and last name.')
-  if (!email.includes('@')) fail('Please give a valid email address.')
-  if (!phoneRaw) fail('Please give a mobile number.')
+  if (!first || !last) fail('name')
+  if (!email.includes('@')) fail('email')
+  if (!phoneRaw) fail('phone')
   // The checkbox is the consent. Without it there is nothing to record.
-  if (!consented) fail('Please tick the box to consent to SMS messaging.')
+  if (!consented) fail('consent')
   if (tooLong({ first_name: first, last_name: last, email, phone: phoneRaw, usssa: usssaRaw })) {
-    fail('One of those answers is too long. Please check and try again.')
+    fail('long')
   }
 
   const phone = toE164(phoneRaw)
-  // The letter prefix on a USSA number is dropped, as everywhere else.
-  const usssa = usssaRaw.replace(/[\s-]/g, '').replace(/^[A-Za-z]+/, '')
+  const usssa = readUsssa(usssaRaw)
+  if (usssa === undefined) return fail('usssa')
 
   const db = supabaseAdmin()
 
@@ -90,32 +89,36 @@ export async function submitOptIn(formData: FormData) {
     : { data: null }
 
   // What this may change, and whether it waits for an officer: lib/opt-in-rules.ts.
-  // The form never clears a STOP and never replaces an email address, because it
-  // cannot tell the member from somebody who knows their number.
-  const usssaNumber = usssa ? Number(usssa) : null
+  // The form records consent and nothing else, because it cannot tell the member from
+  // somebody who knows their number.
   const now = new Date().toISOString()
   const decision = member
-    ? decideOptIn(member, { email, usssa: usssaNumber }, now)
+    ? decideOptIn(member, { email, usssa }, now)
     : null
-  const linked = decision?.status === 'linked'
 
-  const { data: submission } = await db
+  // Always pending to begin with. It is marked linked only once consent is on the
+  // record, so anything that goes wrong in between leaves it where an officer looks.
+  const { data: submission, error: submitError } = await db
     .from('opt_in_submissions')
     .insert({
       first_name: first,
       last_name: last,
       email,
-      usssa: usssaNumber,
+      usssa,
       phone_raw: phoneRaw,
       phone,
       consented,
-      status: linked ? 'linked' : 'pending',
-      person_id: linked ? member!.id : null,
-      linked_at: linked ? now : null,
-      match_method: linked ? 'phone' : null,
+      status: 'pending',
     })
     .select('id')
     .single()
+
+  // This row is the evidence of consent. Without it nothing is recorded or sent, and
+  // nobody is told it worked.
+  if (submitError || !submission) {
+    console.error('[opt-in] submission not saved', submitError)
+    return fail('save')
+  }
 
   if (!member || !decision) {
     // Held for review. Deliberately says nothing about whether they were
@@ -125,7 +128,19 @@ export async function submitOptIn(formData: FormData) {
 
   // --- record consent ---
   if (decision.updates) {
-    await db.from('people').update(decision.updates).eq('id', member.id)
+    const { error } = await db.from('people').update(decision.updates).eq('id', member.id)
+    // No consent on the record, so no text. The submission waits for an officer.
+    if (error) {
+      console.error('[opt-in] consent not recorded', error)
+      redirect('/opt-in?done=1')
+    }
+  }
+
+  if (decision.status === 'linked') {
+    await db
+      .from('opt_in_submissions')
+      .update({ status: 'linked', person_id: member.id, linked_at: now, match_method: 'phone' })
+      .eq('id', submission.id)
   }
 
   // --- send the intro text ---
@@ -136,7 +151,7 @@ export async function submitOptIn(formData: FormData) {
     await sendIntro({
       personId: member.id as string,
       phone: phone!,
-      submissionId: (submission?.id as string) ?? null,
+      submissionId: submission.id as string,
       audienceKind: 'opt_in_auto',
       // No officer sent it. Named rather than left blank, so the log does not imply
       // somebody did.

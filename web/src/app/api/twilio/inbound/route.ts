@@ -17,15 +17,8 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { sendOne, twilioConfig } from '@/lib/sms/twilio'
+import { keyword } from '@/lib/sms/keywords'
 import { verifyTwilioSignature } from '@/lib/sms/webhook'
-
-/** Words Twilio treats as opt-out. Recorded here as well, never only there. */
-const STOP_WORDS = new Set([
-  'stop', 'stopall', 'unsubscribe', 'cancel', 'end', 'quit', 'stop all',
-])
-
-/** Words Twilio treats as opt-in, undoing a previous STOP. */
-const START_WORDS = new Set(['start', 'yes', 'unstop'])
 
 /** Twilio expects TwiML. An empty response means "say nothing back". */
 function twiml(message?: string) {
@@ -53,19 +46,22 @@ export async function POST(request: NextRequest) {
   const from = params.From ?? ''
   const body = (params.Body ?? '').trim()
   const sid = params.MessageSid ?? null
-  const normalised = body.toLowerCase().replace(/[^a-z ]/g, '')
 
   const db = supabaseAdmin()
 
   // Who is this? Unknown numbers are still recorded — a reply from someone we
   // cannot identify is exactly the kind of thing that needs a human to look at.
-  const { data: person } = await db
+  //
+  // Everybody on this number: nothing stops two people sharing one, and a STOP from it
+  // is a STOP for both.
+  const { data: onThisNumber } = await db
     .from('people')
-    .select('id, first_name, last_name')
+    .select('id, first_name, last_name, opted_out_at')
     .eq('phone', from)
-    .maybeSingle()
 
-  const personId = (person?.id as string) ?? null
+  const people = onThisNumber ?? []
+  // Null when it could be either of them.
+  const personId = people.length === 1 ? (people[0].id as string) : null
 
   // The most recent message sent to this number determines where a reply goes.
   // Best-effort by design: someone replying days later, after a newer message, will
@@ -88,8 +84,7 @@ export async function POST(request: NextRequest) {
       }
     | undefined
 
-  const isStop = STOP_WORDS.has(normalised)
-  const isStart = START_WORDS.has(normalised)
+  const asked = keyword(body, people.some((p) => p.opted_out_at))
 
   // --- record the reply before doing anything with it ---
   const { data: inbound } = await db
@@ -99,25 +94,28 @@ export async function POST(request: NextRequest) {
       person_id: personId,
       body,
       twilio_sid: sid,
-      is_stop: isStop,
+      is_stop: asked === 'stop',
       in_reply_to_message_id: (lastSend?.message_id as string) ?? null,
     })
     .select('id')
     .single()
 
   // --- opt-out and opt-in ---
-  if (isStop && personId) {
-    await db
+  //
+  // By number rather than by who we found, so a failed lookup above cannot lose a STOP.
+  if (asked === 'stop') {
+    const { error } = await db
       .from('people')
       .update({ opted_out_at: new Date().toISOString() })
-      .eq('id', personId)
+      .eq('phone', from)
+    if (error) console.error('[inbound] STOP not recorded', error)
     // Twilio has already replied with its own confirmation and will block further
     // sends to this number. Saying nothing more avoids a duplicate message.
     return twiml()
   }
 
-  if (isStart && personId) {
-    await db.from('people').update({ opted_out_at: null }).eq('id', personId)
+  if (asked === 'start' && people.length) {
+    await db.from('people').update({ opted_out_at: null }).eq('phone', from)
     return twiml()
   }
 
@@ -171,8 +169,8 @@ export async function POST(request: NextRequest) {
       // this system, so nothing after this point is logged, and the member ends up
       // holding that officer's personal number. A reply inbox in the app would fix
       // both; this is the version that works today.
-      const who = person
-        ? `${person.first_name} ${person.last_name} ${from}`
+      const who = people.length
+        ? `${people.map((p) => `${p.first_name} ${p.last_name}`).join(' or ')} ${from}`
         : `unknown number ${from}`
       const context = lastMessage?.purpose ? ` (re: ${lastMessage.purpose})` : ''
 

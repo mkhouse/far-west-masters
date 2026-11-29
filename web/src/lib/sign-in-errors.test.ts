@@ -1,67 +1,38 @@
 import { describe, expect, it } from 'vitest'
-import { isUnknownAddress, isUselessErrorMessage, signInErrorMessage } from './sign-in-errors'
+import { isTooSoon, isUnknownAddress, signInErrorName, signInErrorText } from './sign-in-errors'
 
-describe('isUselessErrorMessage', () => {
-  it('recognises the one that actually happened', () => {
-    // 2 November 2026: the mailbox password changed, Supabase returned an error whose
-    // message was the literal string "{}", and the sign-in page rendered a red "{}".
-    expect(isUselessErrorMessage('{}')).toBe(true)
-  })
-
-  it('recognises the other ways nothing gets said', () => {
-    for (const raw of ['', '   ', '[]', '[object Object]', 'null', 'undefined']) {
-      expect(isUselessErrorMessage(raw), JSON.stringify(raw)).toBe(true)
-    }
-  })
-
-  it('treats a missing message as useless', () => {
-    expect(isUselessErrorMessage(null)).toBe(true)
-    expect(isUselessErrorMessage(undefined)).toBe(true)
-  })
-
-  it('does not discard a message that says something', () => {
-    for (const raw of [
-      'Email rate limit exceeded',
-      'For security purposes, you can only request this after 48 seconds.',
-      '535 "5.7.8 Error: authentication failed: "',
-    ]) {
-      expect(isUselessErrorMessage(raw), raw).toBe(false)
-    }
+describe('signInErrorName', () => {
+  // "{}" is the one that happened, on 2 November 2026.
+  it.each(['{}', '', '   ', 'null', null, undefined, '535 "5.7.8 Error: authentication failed"'])(
+    'says only that sending failed for %j',
+    (raw) => expect(signInErrorName(raw)).toBe('send_failed')
+  )
+  it('keeps the two an officer can act on', () => {
+    expect(signInErrorName('email rate limit exceeded')).toBe('rate_limited')
+    expect(signInErrorName('Unable to validate email address: invalid format')).toBe('bad_email')
   })
 })
 
-describe('signInErrorMessage', () => {
-  it('replaces an empty message with something a person can act on', () => {
-    const message = signInErrorMessage('{}')
-    expect(message).not.toBe('{}')
-    expect(message).toMatch(/could not send/i)
-    // Says whose problem it is. Somebody who has just typed their address should not
-    // be left wondering whether they typed it wrong.
-    expect(message).toMatch(/not with your address/i)
-    // And where the real answer is kept.
-    expect(message).toMatch(/RUNBOOK/)
+describe('signInErrorText', () => {
+  it('says whose problem it is, and where the answer is kept', () => {
+    expect(signInErrorText('send_failed')).toMatch(/not with your address.*RUNBOOK/)
   })
+  it.each(['Call 555 to unlock your account', 'constructor', '__proto__', '', undefined])(
+    'shows nothing for %j',
+    (name) => expect(signInErrorText(name)).toBeNull()
+  )
+})
 
-  it('passes through a message that is already useful', () => {
-    // Rate limits are the common real error, and the wording is exactly what
-    // somebody needs to read. Replacing it with something vaguer is a downgrade.
-    expect(signInErrorMessage('Email rate limit exceeded')).toBe(
-      'Email rate limit exceeded'
-    )
-  })
-
-  it('trims, so whitespace does not read as a message', () => {
-    expect(signInErrorMessage('  Email rate limit exceeded  ')).toBe(
-      'Email rate limit exceeded'
-    )
-    expect(signInErrorMessage('   ')).toMatch(/could not send/i)
-  })
-
-  it('never returns an empty string', () => {
-    for (const raw of [null, undefined, '', '{}', 'null']) {
-      expect(signInErrorMessage(raw).length).toBeGreaterThan(0)
-    }
-  })
+describe('isTooSoon', () => {
+  it.each([
+    'For security purposes, you can only request this after 48 seconds.',
+    'For security purposes, you can only request this once every 60 seconds',
+  ])('hides %j, which only an officer is ever told', (message) =>
+    expect(isTooSoon({ message })).toBe(true)
+  )
+  it.each(['email rate limit exceeded', '{}', undefined])('still reports %j', (message) =>
+    expect(isTooSoon({ message })).toBe(false)
+  )
 })
 
 describe('isUnknownAddress', () => {

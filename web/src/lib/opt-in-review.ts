@@ -60,14 +60,15 @@ export interface PendingSubmission extends Submission {
   match: MatchedPerson | null
   matchedBy: MatchMethod | null
   /**
-   * What linking would do to the member's phone number.
+   * What using the form's number would do to the member's phone number. An offer: a
+   * plain link keeps what is on file.
    *
    * Computed here rather than in the card so the screen and the action apply the
    * same rule. A button that says one thing while the action does another is the
    * failure this whole module is arranged to avoid.
    */
   phoneChange: PhoneDecision | null
-  /** What linking would do to the member's email. Same reasoning as phoneChange. */
+  /** The same offer for the email. */
   emailChange: EmailDecision | null
 }
 
@@ -160,8 +161,8 @@ export async function listPending(): Promise<PendingSubmission[]> {
       ...sub,
       match: found?.person ?? null,
       matchedBy: found?.matchedBy ?? null,
-      phoneChange: found ? resolvePhone(found.person, sub) : null,
-      emailChange: found ? resolveEmail(found.person, sub) : null,
+      phoneChange: found ? resolvePhone(found.person, sub, true) : null,
+      emailChange: found ? resolveEmail(found.person, sub, true) : null,
     })
   }
 
@@ -180,11 +181,12 @@ export interface PhoneDecision {
 /**
  * Which number wins when the form disagrees with the record.
  *
- * THE FORM WINS, and that is the point. The opt-in page asks members to "register
- * your mobile number" — somebody typing a different number from the one on file is
- * telling us where they want texts, and that statement is more recent and more
- * direct than anything imported from AdminSkiRacing or typed in years ago. It is the
- * same principle as the import rule: the member's own answer beats a synced one.
+ * WHAT IS ON FILE STAYS unless the officer says to use the form's (Melissa,
+ * 2026-11-29, reversing 2026-08-16). A stranger who knows a member's email can submit
+ * the form with a phone of their own, and the form cannot tell them apart.
+ *
+ * The form's number is often the right one, so it is always offered: somebody filling
+ * in the opt-in page is saying where they want texts.
  *
  * There is a practical edge too. Twilio blocks opt-outs per NUMBER. Somebody who
  * texted STOP from an old handset and has now filled in the form with a new one can
@@ -195,14 +197,12 @@ export interface PhoneDecision {
  * number, so there the two cannot disagree; matching on email or USSA is what makes
  * a mismatch possible.
  *
- * `keepExisting` is the officer's override, for when the new number is visibly a
- * typo. Without #59's member admin there is no other way to undo a bad overwrite, so
- * the escape hatch earns its place for now.
+ * `useForm` is the officer choosing the form's number.
  */
 export function resolvePhone(
   person: { phone: string | null },
   sub: { phone: string | null; phone_raw: string },
-  keepExisting = false
+  useForm = false
 ): PhoneDecision {
   // Normalise again rather than trusting the stored value — same reasoning as
   // findMatch: a number that failed to normalise under an older version should not
@@ -215,7 +215,7 @@ export function resolvePhone(
   // Filling a blank is not replacing anything, so it is not reported as a change.
   if (!person.phone) return { phone: submitted, changed: false, from: null }
 
-  if (keepExisting || submitted === person.phone) {
+  if (!useForm || submitted === person.phone) {
     return { phone: person.phone, changed: false, from: null }
   }
 
@@ -231,23 +231,19 @@ export interface EmailDecision {
 /**
  * Which email address wins when the form disagrees with the record.
  *
- * THE FORM WINS, once an officer has looked (Melissa, 2026-08-16 and 2026-11-29).
- * Same principle as resolvePhone: a member typing into the opt-in form is making a
- * direct, current statement, and that beats anything imported from AdminSkiRacing or
- * carried across from Airtable years ago. The form itself no longer applies it —
- * anyone who knows a member's number could have typed it. See lib/opt-in-rules.ts.
+ * WHAT IS ON FILE STAYS unless the officer says to use the form's, as for resolvePhone.
+ * An address is also where an officer's invitation goes, and anyone who knows a
+ * member's number could have typed this one. See lib/opt-in-rules.ts.
  *
- * Until this existed the form recorded the address in opt_in_submissions and never
- * touched the member record, so a member updating their email through the form was
- * silently ignored — and the membership import would then offer to "correct" their
- * new address back to the stale one ASR held.
+ * The form's address is always offered, so that a member updating their email through
+ * the form is not silently ignored.
  *
- * `keepExisting` is the officer's override, for an address that looks wrong.
+ * `useForm` is the officer choosing the form's address.
  */
 export function resolveEmail(
   person: { email: string | null },
   sub: { email: string },
-  keepExisting = false
+  useForm = false
 ): EmailDecision {
   const submitted = sub.email.trim()
 
@@ -258,7 +254,7 @@ export function resolveEmail(
   // Filling a blank is not replacing anything, so it is not reported as a change.
   if (!person.email) return { email: submitted, changed: false, from: null }
 
-  if (keepExisting) return { email: person.email, changed: false, from: null }
+  if (!useForm) return { email: person.email, changed: false, from: null }
 
   return { email: submitted, changed: true, from: person.email }
 }

@@ -47,6 +47,14 @@ import {
  * it decides whether a request reaches the officer tooling or the public form.
  */
 
+function toSignIn(request: NextRequest) {
+  const signIn = request.nextUrl.clone()
+  signIn.pathname = '/sign-in'
+  // Send them back where they were headed once they are in.
+  signIn.searchParams.set('next', request.nextUrl.pathname)
+  return NextResponse.redirect(signIn)
+}
+
 export async function proxy(request: NextRequest) {
   // --- the opt-in host serves one page and nothing else ---
   //
@@ -143,10 +151,10 @@ export async function proxy(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 
-  // Without Supabase configured there is no session to refresh. Public pages should
-  // still render, so fail open here — the protected paths below are handled by the
-  // absence of a user, not by this branch.
-  if (!url || !key) return response
+  // Without Supabase configured nobody can be signed in. Public pages still render.
+  if (!url || !key) {
+    return isProtectedPath(request.nextUrl.pathname) ? toSignIn(request) : response
+  }
 
   const supabase = createServerClient(url, key, {
     cookies: {
@@ -174,15 +182,7 @@ export async function proxy(request: NextRequest) {
   } = await supabase.auth.getUser()
 
   const path = request.nextUrl.pathname
-  const needsAuth = isProtectedPath(path)
-
-  if (needsAuth && !user) {
-    const signIn = request.nextUrl.clone()
-    signIn.pathname = '/sign-in'
-    // Send them back where they were headed once they are in.
-    signIn.searchParams.set('next', path)
-    return NextResponse.redirect(signIn)
-  }
+  if (isProtectedPath(path) && !user) return toSignIn(request)
 
   return response
 }

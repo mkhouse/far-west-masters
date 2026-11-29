@@ -62,11 +62,19 @@ export function SubmissionCard({
   // Only what linking will actually do: no intro to somebody who has had one, or
   // who has texted STOP.
   const willSendIntro = !!match && !match.intro_sent_at && !match.opted_out_at && !match.sms_never
+  // Blanks this would fill. Never silent: the form does not fill them by itself.
+  const adds = match
+    ? [
+        !match.phone && submission.phone && 'mobile',
+        !match.email && 'email',
+        !match.usssa && submission.usssa && 'USSA number',
+      ].filter((a) => typeof a === 'string')
+    : []
   const linkLabel = match
     ? [
         `Link to ${match.first_name} ${match.last_name}`,
-        phoneChange?.changed && 'use the new number',
-        emailChange?.changed && 'use the new email',
+        (phoneChange?.changed || emailChange?.changed) && 'keep what is on file',
+        adds.length > 0 && `add ${adds.join(' and ')}`,
         willSendIntro && 'send intro',
       ]
         .filter(Boolean)
@@ -145,14 +153,22 @@ export function SubmissionCard({
         )}
       </p>
 
-      {/* The number is changing. Said before the click, not reported after it: a
+      {/* The numbers differ. Said before the click, not reported after it: a
           member's mobile number moving is consequential, and the officer should be
           agreeing to it rather than discovering it. */}
       {phoneChange?.changed && (
         <p className="mt-2 rounded-md border border-neutral-200 px-3 py-2 text-sm dark:border-neutral-800">
           On file as <strong>{formatPhone(phoneChange.from)}</strong>, and this form
-          gives <strong>{formatPhone(phoneChange.phone)}</strong>. Linking will use the
-          number from the form — that is where they have asked to be texted.
+          gives <strong>{formatPhone(phoneChange.phone)}</strong>. Linking keeps the
+          number on file, and the intro goes to it, unless you choose the new one. If it
+          could be somebody else, check with them first.
+        </p>
+      )}
+
+      {adds.length > 0 && (
+        <p className="mt-2 rounded-md border border-neutral-200 px-3 py-2 text-sm dark:border-neutral-800">
+          Nothing on file for {adds.join(' or ')}. Linking adds what this form gives. If
+          that looks wrong, reject it: any consent already recorded stays.
         </p>
       )}
 
@@ -221,37 +237,36 @@ export function SubmissionCard({
               >
                 {pending ? 'Linking…' : linkLabel}
               </button>
-              {/* The escape hatch, offered only when there is something to escape.
-                  Until member admin exists (#59) there is no other way to undo a
-                  number changed by a typo on a public form. */}
+              {/* Replacing is a choice of its own. Until member admin exists (#59)
+                  there is no other way to undo one. */}
               {phoneChange?.changed && (
                 <button
                   type="button"
                   disabled={pending}
-                  onClick={() => run(linkSubmission, { keep_phone: 'on' })}
+                  onClick={() => run(linkSubmission, { use_phone: 'on' })}
                   className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm disabled:opacity-40 dark:border-neutral-700"
                 >
-                  Link but keep {formatPhone(phoneChange.from)}
+                  Link and use {formatPhone(phoneChange.phone)}
                 </button>
               )}
               {emailChange?.changed && (
                 <button
                   type="button"
                   disabled={pending}
-                  onClick={() => run(linkSubmission, { keep_email: 'on' })}
+                  onClick={() => run(linkSubmission, { use_email: 'on' })}
                   className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm disabled:opacity-40 dark:border-neutral-700"
                 >
-                  Link but keep {emailChange.from}
+                  Link and use {emailChange.email}
                 </button>
               )}
               {phoneChange?.changed && emailChange?.changed && (
                 <button
                   type="button"
                   disabled={pending}
-                  onClick={() => run(linkSubmission, { keep_phone: 'on', keep_email: 'on' })}
+                  onClick={() => run(linkSubmission, { use_phone: 'on', use_email: 'on' })}
                   className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm disabled:opacity-40 dark:border-neutral-700"
                 >
-                  Link but keep both
+                  Link and use both
                 </button>
               )}
             </>
