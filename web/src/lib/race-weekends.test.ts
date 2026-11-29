@@ -17,6 +17,7 @@ import {
   tuesdayAfter,
   validPreviewDate,
   visibleWeekend,
+  weekendAudiences,
   weekendContaining,
   weekendOptions,
   weekendLabel,
@@ -313,5 +314,36 @@ describe('offeredWeekends, for the members directory', () => {
   ])('a race on %s beside 5–7 March gives %j', (extra, expected) => {
     const races = ['2027-03-05', '2027-03-06', '2027-03-07', extra].map(entered)
     expect(first(races, '2027-03-01')).toEqual(expected)
+  })
+})
+
+describe('weekendAudiences, for Send to', () => {
+  const of = (races: WeekendRace[]) => weekendAudiences(groupIntoWeekends(races)[0])
+  const entered = (date: string, venue: string) => race(date, venue, [], ['p1'])
+
+  it('offers the weekend, then each day', () => {
+    const [sat, sun] = [entered('2026-12-05', 'Mammoth Mountain'), entered('2026-12-06', 'Mammoth Mountain')]
+    expect(of([sat, sun])).toEqual([
+      { label: 'Everyone racing: Mammoth Mountain, 5–6 December', raceIds: [sat.id, sun.id] },
+      { label: 'Mammoth Mountain, Sat 5', raceIds: [sat.id] },
+      { label: 'Mammoth Mountain, Sun 6', raceIds: [sun.id] },
+    ])
+  })
+
+  it('lists each race of a two-race day, and the venue of each day', () => {
+    const races = [entered('2027-03-05', 'Alpine'), entered('2027-03-05', 'Alpine'), entered('2027-03-06', 'Palisades Tahoe')]
+    expect(of(races).map((a) => a.label)).toEqual([
+      'Everyone racing: Alpine / Palisades Tahoe, 5–6 March',
+      'Alpine, Fri 5',
+      'Alpine race',
+      'Alpine race',
+      'Palisades Tahoe, Sat 6',
+    ])
+  })
+
+  it('does not repeat a one-race weekend, or offer a race nobody entered', () => {
+    const only = entered('2027-02-19', 'Northstar')
+    expect(of([only]).map((a) => a.raceIds)).toEqual([[only.id]])
+    expect(of([only, race('2027-02-20', 'Northstar')]).map((a) => a.raceIds)).toEqual([[only.id]])
   })
 })

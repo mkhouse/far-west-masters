@@ -81,6 +81,8 @@ export interface AudienceOption {
   raceIds?: string[]
   groupId?: string
   label: string
+  /** The heading it is listed under, when it has one. */
+  heading?: string
 }
 
 export interface AudienceResult {
@@ -983,6 +985,19 @@ function AudiencePicker({
         ? `race|${selectedRaceIds ?? ''}`
         : audience.kind + (selectedSeries ? `|${selectedSeries}` : '')
 
+  const valueOf = (a: AudienceOption) =>
+    a.kind === 'group'
+      ? `group|${a.groupId}`
+      : a.kind === 'race'
+        ? `race|${a.raceIds?.join(',')}`
+        : a.kind + (a.series ? `|${a.series}` : '')
+  const option = (a: AudienceOption) => (
+    <option key={valueOf(a)} value={valueOf(a)}>
+      {a.label}
+    </option>
+  )
+  const headings = [...new Set(audiences.map((a) => a.heading).filter((h) => h !== undefined))]
+
   return (
     <section className="border-b border-neutral-200 bg-neutral-50 px-5 py-4 dark:border-neutral-800 dark:bg-neutral-900/50">
       <label className="block">
@@ -1020,36 +1035,24 @@ function AudiencePicker({
             <option value="filtered">From members: {audience.label}</option>
           )}
 
-          {/* A weekend selection arriving from the race-day block on /messages.
-              The list below offers races one at a time; "Saturday and Sunday"
-              is assembled there, so like a filtered audience it exists only for
-              the send you arrived with and is listed as the current selection.
-              Without this the select would hold a value matching no option and
-              would show blank — on the screen whose whole job is being obvious
-              on a cold hillside. */}
-          {audience.kind === 'race' &&
-            (selectedRaceIds?.split(',').filter(Boolean).length ?? 0) > 1 && (
-              <option value={`race|${selectedRaceIds}`}>{audience.label}</option>
+          {/* A race selection this list does not offer: several days picked on the
+              race-day block, or a link to a race that has been and gone. Without this
+              the select would hold a value matching no option and show blank. */}
+          {(audience.kind === 'race' || audience.kind === 'series') &&
+            !audiences.some((a) => valueOf(a) === value) && (
+              <option value={value}>{audience.label}</option>
             )}
 
           {/* The audience the message templates were written for. Listed first
               because a one-to-one message is the common case for them. */}
           <option value="people">Select people&hellip;</option>
 
-          {audiences.map((a) => (
-            <option
-              key={a.kind + (a.groupId ?? a.raceIds?.join(',') ?? a.series ?? '')}
-              value={
-                a.kind === 'group'
-                  ? `group|${a.groupId}`
-                  : a.kind === 'race'
-                    ? `race|${a.raceIds?.join(',')}`
-                    : a.kind + (a.series ? `|${a.series}` : '')
-              }
-            >
-              {a.label}
-            </option>
+          {headings.map((heading) => (
+            <optgroup key={heading} label={heading}>
+              {audiences.filter((a) => a.heading === heading).map(option)}
+            </optgroup>
           ))}
+          {audiences.filter((a) => a.heading === undefined).map(option)}
         </select>
       </label>
 

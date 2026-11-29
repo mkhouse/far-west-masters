@@ -405,7 +405,11 @@ standings read in one request, which would have dropped results late in a season
 
 ### Sending a text
 
-1. Choose the audience — a race, a series, or all members.
+1. Choose the audience. **Race weekends** are at the top of Send to: everyone racing, each
+   day, and each race where a day has two. Somebody racing both days is one person and one
+   text. They follow the same rule as the Racing chips on Members (see **Looking someone
+   up**): somebody is entered, from 14 days before the first race, until the Tuesday
+   after. Races outside that are not listed.
 2. Write the message. Watch the segment counter: over 160 characters costs multiple
    segments per recipient.
 3. The system excludes anyone who has opted out, is suppressed, has not opted in, or
@@ -437,7 +441,8 @@ replaced by a spinner for the whole time. Do not reload the page to check — th
 send is running, and the message page will show every recipient when it finishes.
 
 Sending the same words to the same audience twice within ten minutes is refused,
-on the assumption it was an accident. If you genuinely mean to repeat a message,
+on the assumption it was an accident. The same words to Saturday's racers and then to
+Sunday's is two audiences, and is allowed. If you genuinely mean to repeat a message,
 wait, or change the wording.
 
 **`Text STOP to stop` is added by this app**, not by Twilio, and it costs 18 of the
@@ -1036,6 +1041,7 @@ files — and so that what is *not* guaranteed is equally visible.
 | **Delivery outcomes** | `web/src/lib/delivery.test.ts` | Only `failed` and `undelivered` count as final, so an intro still in flight is never re-sent; and only intro sends can un-introduce somebody, so an ordinary race text bouncing never drops a member out of every audience. |
 | **Who has access** | `web/src/lib/officers-db.test.ts` | In a real Postgres, as the role the app uses: nobody changes themselves; the last admin stays, by the screen, by SQL, or when two requests race; the app cannot write the tables directly; invitations expire, and belong to one account; removal keeps the send log and cannot be undone by a leftover invitation; every change is recorded. |
 | **Letting people in** | `web/src/lib/auth.test.ts`, `officers.test.ts`, `admin/officers/actions.test.ts` | A removal or demotion takes effect on the next request. Invitations are refused when expired, unconfirmed, or for another account. Inviting replaces an account nobody confirmed. Every officer action asks for an admin first. |
+| **Race weekends in Send to** | `web/src/lib/race-weekends.test.ts`, `directory.test.ts`, `audience-record.test.ts` | They appear and go exactly when the Members chips do, count each person once, and the duplicate check tells one race or filter from another. |
 | **Filtered texts** | `web/src/lib/directory.test.ts` | The directory and the send mean the same people by a filter, including current members and race weekends. |
 | **Opt-in matching** | `web/src/lib/opt-in-review.test.ts` | A submission is matched to a member on mobile, then email, then USSA number — in that order, because a USSA number typed on a public form is the one most likely to be a digit out. A number that failed to normalise is tried again rather than left lost. Nothing matches on a value the submission never gave, and a wildcard such as `%@%` matches nobody. |
 | **What the opt-in form may change** | `web/src/lib/opt-in-rules.test.ts` | It never clears a STOP and never replaces an email. Either one waits for review. |

@@ -18,6 +18,8 @@ import { supabaseAdmin } from './supabase/admin'
 import { introFailures } from './intro-failures'
 import { peopleMatching } from './directory'
 import { describeFilter, type MemberFilter } from './member-filters'
+import { loadWeekendRaces } from './race-weekend-data'
+import { offeredWeekends, pacificDate, weekendAudiences, weekendTitle } from './race-weekends'
 
 export type AudienceKind =
   | 'group' // a named group an admin maintains: test groups, officials, board
@@ -40,6 +42,8 @@ export interface AudienceOption {
   /** Person ids, when kind is 'people' */
   personIds?: string[]
   label: string
+  /** The heading it is listed under, when it has one */
+  heading?: string
 }
 
 export interface ExclusionReason {
@@ -118,22 +122,31 @@ const GATE_COLUMNS = 'phone, opted_out_at, sms_never, opt_in_at, intro_sent_at'
 /**
  * Which audiences can be offered right now.
  *
- * Series audiences depend on an imported race roster, so they are listed only when
- * races with entries exist — offering an audience that silently resolves to nobody
- * is worse than not offering it.
+ * Race weekends come and go by the same rule as the chips on the members directory: see
+ * offeredWeekends. They replaced a list of every race and series that had ever had
+ * entries, which nothing ever left. Those kinds still resolve, for links already made.
  */
 export async function listAudiences(): Promise<AudienceOption[]> {
   const db = supabaseAdmin()
 
   const options: AudienceOption[] = []
 
-  // Groups first, test groups at the very top: the compose screen defaults to the
-  // first option, and a test group is the safe thing to default to.
-  const { data: groups } = await db
-    .from('recipient_groups')
-    .select('id, name, is_test_group')
-    .order('is_test_group', { ascending: false })
-    .order('name')
+  const [races, groups] = await Promise.all([
+    loadWeekendRaces(),
+    // Test groups before the rest.
+    db
+      .from('recipient_groups')
+      .select('id, name, is_test_group')
+      .order('is_test_group', { ascending: false })
+      .order('name')
+      .then((r) => r.data),
+  ])
+
+  for (const weekend of offeredWeekends(races, pacificDate())) {
+    for (const choice of weekendAudiences(weekend)) {
+      options.push({ kind: 'race', heading: weekendTitle(weekend), ...choice })
+    }
+  }
 
   for (const g of groups ?? []) {
     options.push({ kind: 'group', groupId: g.id as string, label: g.name as string })
@@ -150,44 +163,6 @@ export async function listAudiences(): Promise<AudienceOption[]> {
     // 'intro_pending' in resolveAudience.
     { kind: 'intro_pending', label: 'Opted-in, needs intro text' }
   )
-
-  // A series is offerable once at least one of its races has entries.
-  const { data: races } = await db
-    .from('races')
-    .select('series, race_entries(count)')
-    .not('series', 'is', null)
-    .order('date', { ascending: false })
-
-  const seriesWithEntries = new Set<string>()
-  for (const r of races ?? []) {
-    const entries = (r.race_entries as unknown as Array<{ count: number }>) ?? []
-    if (entries[0]?.count > 0 && r.series) seriesWithEntries.add(r.series as string)
-  }
-
-  for (const series of seriesWithEntries) {
-    options.push({ kind: 'series', series, label: series })
-  }
-
-  // A race is offerable once it has entries.
-  //
-  // NOT A DUPLICATE OF THE SERIES AUDIENCE. Most races have no series at all —
-  // the two Mammoth Season Opener GS days have `series` null — so without this
-  // the commonest case, "everybody racing on Saturday", could not be addressed
-  // at all. Series stays for the weekends that have one.
-  const { data: withEntries } = await db
-    .from('races')
-    .select('id, name, date, race_entries(count)')
-    .order('date', { ascending: true })
-
-  for (const r of withEntries ?? []) {
-    const entries = (r.race_entries as unknown as Array<{ count: number }>) ?? []
-    if (!(entries[0]?.count > 0)) continue
-    options.push({
-      kind: 'race',
-      raceIds: [r.id as string],
-      label: r.name as string,
-    })
-  }
 
   return options
 }

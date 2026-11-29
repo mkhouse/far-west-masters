@@ -5,7 +5,7 @@
  * "Inactive" would have texted members who had renewed.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { resolveAudience } from './audiences'
+import { listAudiences, resolveAudience } from './audiences'
 import { loadDirectory } from './directory'
 import { applyFilter, filterFromParams } from './member-filters'
 
@@ -104,5 +104,40 @@ describe('a race weekend filter', () => {
     vi.setSystemTime(new Date('2026-12-08T20:00:00Z'))
     const filter = filterFromParams({ membership: 'all', weekend: '2026-12-05' })
     expect((await resolveAudience('filtered', { filter })).recipientCount).toBe(0)
+  })
+})
+
+describe('race weekends in Send to', () => {
+  const raceOptions = async () => (await listAudiences()).filter((a) => a.kind === 'race')
+  const offered = async () => (await loadDirectory()).weekends.length > 0
+
+  it('are offered exactly when the members chips are', async () => {
+    for (const [when, expected] of [
+      ['2026-11-20T20:00:00Z', false],
+      ['2026-11-21T20:00:00Z', true],
+      ['2026-12-07T20:00:00Z', true],
+      // Still Monday evening in the mountains, though Tuesday in UTC.
+      ['2026-12-08T06:00:00Z', true],
+      ['2026-12-08T20:00:00Z', false],
+    ] as const) {
+      vi.setSystemTime(new Date(when))
+      expect([when, (await raceOptions()).length > 0, await offered()]).toEqual([when, expected, expected])
+    }
+  })
+
+  it('count a person racing twice once, and still apply consent', async () => {
+    const people = (tables.races[0] as { race_entries: unknown[] }).race_entries
+    tables.races = [tables.races[0], { ...(tables.races[0] as object), id: 'r2', date: '2026-12-06' }]
+    tables.race_entries = [...people, ...people]
+    const [everyone] = await raceOptions()
+    expect(everyone).toMatchObject({ heading: 'Mammoth Mountain, 5–6 December', raceIds: ['r1', 'r2'] })
+    const result = await resolveAudience('race', { raceIds: everyone.raceIds })
+    expect([result.recipientCount, result.consideredCount]).toEqual([2, 3])
+  })
+
+  it('are not offered without entries, and no past race or series lingers', async () => {
+    tables.races = [{ ...(tables.races[0] as object), race_entries: [], series: 'Old Series' }]
+    expect(await raceOptions()).toEqual([])
+    expect((await listAudiences()).some((a) => a.kind === 'series')).toBe(false)
   })
 })

@@ -246,11 +246,11 @@ export function tuesdayAfter(iso: string): string {
   return addDays(iso, (8 - weekdayIndex(iso)) % 7 || 7)
 }
 
-/** How long before its first race a weekend is offered on the members directory. */
+/** How long before its first race a weekend is offered. */
 const OFFER_DAYS_BEFORE = 14
 
 /**
- * The weekends offered as filters on the members directory, soonest first.
+ * The weekends offered on the members directory AND in Send to, soonest first.
  *
  * Melissa, 2026-11-29: only once there are entries, only from two weeks before, and
  * gone on the Tuesday after. Every weekend that qualifies is listed, because three
@@ -265,6 +265,42 @@ export function offeredWeekends(races: WeekendRace[], today: string): RaceWeeken
       today >= addDays(w.firstDate, -OFFER_DAYS_BEFORE) &&
       today < tuesdayAfter(w.lastDate)
   )
+}
+
+/** "Mammoth Mountain, 5–6 December" */
+export function weekendTitle(weekend: RaceWeekend): string {
+  return `${weekend.venues.join(' / ') || 'Race'}, ${weekendLabel(weekend)}`
+}
+
+/**
+ * A weekend's ready-made audiences: everyone racing, each day, and each race where a day
+ * has more than one.
+ *
+ * Full names, unlike weekendOptions: a closed list shows only the chosen line, and two
+ * weekends can be on offer. Races nobody has entered are left out, and a choice that
+ * would be the same people as the one above it is not repeated.
+ */
+export function weekendAudiences(
+  weekend: RaceWeekend
+): Array<{ label: string; raceIds: string[] }> {
+  const days = weekend.days
+    .map((d) => ({ ...d, races: d.races.filter((r) => r.entrantPersonIds.length > 0) }))
+    .filter((d) => d.races.length > 0)
+  const ids = (races: WeekendRace[]) => races.map((r) => r.id)
+
+  const out = [
+    { label: `Everyone racing: ${weekendTitle(weekend)}`, raceIds: ids(days.flatMap((d) => d.races)) },
+  ]
+  for (const day of days) {
+    const venues = [...new Set(day.races.map((r) => r.venue).filter(Boolean))].join(' / ')
+    if (days.length > 1) {
+      out.push({ label: `${venues || 'Race'}, ${shortDay(day.date)}`, raceIds: ids(day.races) })
+    }
+    if (day.races.length > 1) {
+      for (const race of day.races) out.push({ label: race.name, raceIds: [race.id] })
+    }
+  }
+  return out
 }
 
 /** One choice on the compose screen's race picker. */

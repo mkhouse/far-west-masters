@@ -13,7 +13,7 @@
 import Link from 'next/link'
 import { requireAppUser } from '@/lib/auth'
 import { loadDirectory } from '@/lib/directory'
-import { entrantsOf, pacificDate, weekendLabel } from '@/lib/race-weekends'
+import { entrantsOf, pacificDate, weekendTitle } from '@/lib/race-weekends'
 import { MembershipBanner } from '../membership-banner'
 import {
   CONSENT_STATE_LABEL,
@@ -230,7 +230,7 @@ export default async function MembersPage({
                   title={active ? 'Clear this filter' : undefined}
                   className={chipClass(active)}
                 >
-                  {w.venues.join(' / ') || 'Race'}, {weekendLabel(w)}{' '}
+                  {weekendTitle(w)}{' '}
                   <span className="opacity-60">{entrantsOf(w.days.flatMap((d) => d.races))}</span>
                 </Link>
               )

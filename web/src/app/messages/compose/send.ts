@@ -22,8 +22,9 @@ import { redirect } from 'next/navigation'
 import { requireAppUser } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { resolveAudience, type AudienceKind } from '@/lib/audiences'
+import { audienceRecord } from '@/lib/audience-record'
 import { peopleMatching } from '@/lib/directory'
-import { filterFromParams, filterToParams, type MemberFilter } from '@/lib/member-filters'
+import { filterFromParams, type MemberFilter } from '@/lib/member-filters'
 import { additionsLength, checkSendability, composeBody } from '@/lib/sms/segments'
 import { describePlaceholders, findPlaceholders } from '@/lib/templates'
 import { sendMany, twilioConfig } from '@/lib/sms/twilio'
@@ -341,7 +342,7 @@ export async function sendMessage(formData: FormData) {
     ? duplicateQuery.eq('series', series)
     : duplicateQuery.is('series', null)
 
-  // The recipient, for a one-to-one send.
+  // The recipients, races or filter: see audienceRecord. First needed one-to-one.
   //
   // Without this the guard breaks the workflow it is supposed to protect. Group and
   // series are both null for a person send, so an identical body would match ANY
@@ -354,8 +355,9 @@ export async function sendMessage(formData: FormData) {
   //
   // The person is read from `audience`, the jsonb column that already carries the
   // filter spec for a filtered send, rather than a new column.
-  if (personIds.length) {
-    duplicateQuery = duplicateQuery.eq('audience->>person_ids', personIds.join(','))
+  const record = audienceRecord(kind, { filter, personIds, raceIds })
+  for (const [key, value] of Object.entries(record ?? {})) {
+    duplicateQuery = duplicateQuery.eq(`audience->>${key}`, value)
   }
 
   const { data: recent } = await duplicateQuery.limit(1).maybeSingle()
@@ -411,11 +413,7 @@ export async function sendMessage(formData: FormData) {
       // What defined this audience beyond its kind: the filter spec for a filtered
       // send, the recipient for a one-to-one one. Both make the log able to say
       // exactly who was messaged and why, months later.
-      audience: filter
-        ? filterToParams(filter)
-        : personIds.length
-          ? { person_ids: personIds.join(',') }
-          : null,
+      audience: record,
       bypassed_consent_gate: incompleteConsent,
       replies_monitored: repliesMonitored,
       reply_notice: replyNotice,
