@@ -47,7 +47,9 @@ access.
 
 **Everything is at https://fwm-apps.mkinthehouse.com/admin/officers** (admins only):
 
-* **Invite.** Email, role and why. The app does not email them: tell them to sign in at
+* **Invite.** Find them by name, or type an email; then role and why. Their member record
+  is linked by email when they first sign in, so inviting a different address means their
+  texts are logged under it instead of their name. The form says which it will be. The app does not email them: tell them to sign in at
   https://fwm-apps.mkinthehouse.com/sign-in within 7 days, with exactly that address.
   Access is created when they do, and they never see a refusal.
 * **Revoke** an invitation nobody has claimed. After 7 days it stops working anyway.
@@ -1082,6 +1084,7 @@ files — and so that what is *not* guaranteed is equally visible.
 | **Failed intros** | `web/src/lib/intro-failures.test.ts` | Somebody whose intro was permanently rejected is marked as such, and somebody who has since been introduced successfully is not — however many failures sit behind them. |
 | **Delivery outcomes** | `web/src/lib/delivery.test.ts` | Only `failed` and `undelivered` count as final, so an intro still in flight is never re-sent; and only intro sends can un-introduce somebody, so an ordinary race text bouncing never drops a member out of every audience. |
 | **Who has access** | `web/src/lib/officers-db.test.ts` | In a real Postgres, as the role the app uses: nobody changes themselves; the last admin stays, by the screen, by SQL, or when two requests race; the app cannot write the tables directly; invitations expire, and belong to one account; a locked account stays as it is; removal keeps the send log and cannot be undone by a leftover invitation; every change is recorded. |
+| **Finding a member to invite** | `web/src/lib/invite-search.test.ts` | Who already has access or an invitation cannot be picked, by address or by link. An address that is not the one on file is warned about. |
 | **Race day messaging** | `web/src/lib/role-checks.test.ts`, `race-day.test.ts`, `app/race-day/actions.test.ts` | Every page and server action is found in the source and refuses the role unless it is the race-day page. Closed except on race days, at Pacific midnight. No other weekend, group or person can be named. The page is given no personal details. |
 | **Sending** | `web/src/lib/send-message.test.ts` | Compose and race day share one send. Recorded before it is sent, then each recipient against it. Nobody without full consent is texted. A refusal writes and sends nothing. |
 | **Account types and View as** | `web/src/lib/account-types.test.ts`, `view-as.test.ts`, `auth.test.ts` | What the officers page says is admin-only, and which cards a processor is shown, match what the code refuses. Viewing only lowers access, and every officer action that texts refuses while it is on. |

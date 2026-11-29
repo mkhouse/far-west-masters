@@ -13,6 +13,9 @@ import 'server-only'
  */
 
 import { randomBytes } from 'node:crypto'
+import { fetchAll } from './fetch-all'
+import { inviteExpired } from './invitations'
+import { invitees, type Invitee } from './invite-search'
 import { readRole, type AppRole } from './roles'
 import { supabaseAdmin } from './supabase/admin'
 
@@ -96,6 +99,28 @@ export async function loadOfficers(): Promise<{
     invites: invites.data as InviteRow[],
     changes: changes.data as ChangeRow[],
   }
+}
+
+/** Everyone on file, for the invite form's search. */
+export async function loadInvitees(officers: OfficerRow[], invites: InviteRow[]): Promise<Invitee[]> {
+  const people = await fetchAll<{
+    id: string
+    first_name: string
+    last_name: string
+    email: string | null
+  }>((from, to) =>
+    supabaseAdmin()
+      .from('people')
+      .select('id, first_name, last_name, email')
+      .order('id')
+      .range(from, to)
+  )
+  return invitees(
+    people,
+    officers,
+    // One that has expired can be sent again.
+    invites.filter((i) => !inviteExpired(i.created_at)).map((i) => i.email)
+  )
 }
 
 /**

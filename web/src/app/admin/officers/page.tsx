@@ -12,7 +12,7 @@ import { ACCOUNT_TYPES } from '@/lib/account-types'
 import { formatDay } from '@/lib/format'
 import { OFFICER_ORIGIN } from '@/lib/hosts'
 import { INVITE_DAYS, inviteAge, inviteExpired } from '@/lib/invitations'
-import { loadOfficers, type ChangeRow } from '@/lib/officers'
+import { loadInvitees, loadOfficers, type ChangeRow } from '@/lib/officers'
 import { pacificDate } from '@/lib/race-weekends'
 import { ROLES, ROLE_LABEL, type AppRole } from '@/lib/roles'
 import { changeRole, inviteOfficer, removeOfficer, revokeInvite } from './actions'
@@ -52,6 +52,7 @@ function describeChange(c: ChangeRow): string {
 export default async function OfficersPage() {
   const me = await requireAppUser('admin')
   const { officers, invites, changes } = await loadOfficers()
+  const people = await loadInvitees(officers, invites)
   const admins = officers.filter((o) => o.role === 'admin').length
 
   return (
@@ -194,7 +195,7 @@ export default async function OfficersPage() {
 
       <section className="mt-10 rounded-lg border border-neutral-200 bg-surface p-5 dark:border-neutral-800">
         <h2 className="mb-4 font-medium">Invite someone</h2>
-        <InviteForm action={inviteOfficer} />
+        <InviteForm action={inviteOfficer} people={people} />
         <p className="mt-4 text-sm text-neutral-600">
           The app does not email them. Tell them to sign in within {INVITE_DAYS} days, with
           exactly that address, at <span className="break-words">{OFFICER_ORIGIN}/sign-in</span>
