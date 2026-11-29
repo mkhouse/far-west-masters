@@ -11,7 +11,9 @@
     "./parseAce": "./src/parseAce.ts",
     "./parseStandings": "./src/parseStandings.ts",
     "./time": "./src/time.ts",
-    "./types": "./src/types.ts"
+    "./types": "./src/types.ts",
+    "./parseLiveTiming": "./src/parseLiveTiming.ts",
+    "./scorePreliminary": "./src/scorePreliminary.ts"
   },
   "scripts": {
     "parity": "tsx bin/parity-report.ts",

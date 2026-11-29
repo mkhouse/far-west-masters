@@ -211,16 +211,56 @@ computed dates, and a disagreement stops the row.
 
 ### Race day
 
-1. Pick the race from the list and import the preliminary results from live-timing.
-2. Review the parse before publishing.
-3. Publish as **preliminary**. Roughly 85% of racers come through unchanged; what
-   moves is mostly the entry list, so the banner should say *who raced may still
-   change* rather than casting doubt on the times.
-4. If a referee overturns a disqualification before the official file arrives, apply
-   the override in the app so what is announced matches what is displayed.
+1. Open **/admin/results**. Only races with a live-timing id are listed; set a
+   missing one on **/admin/live-timing** first.
+2. **Preview** the race. This fetches live-timing now, then parses and scores the race,
+   and shows every row that would be written. It writes nothing.
+3. Read the preview. It gives the count of finishers, Open Class racers and
+   non-finishers, and lists any racer whose USSA number matches nobody. Those
+   racers are still scored and written, with no member record attached.
+4. **Import preliminary results.** This fetches again and imports only if the
+   results are the same as the ones you previewed. If live-timing moved on in
+   between (run 2 arrived, a time was corrected), nothing is written and it
+   asks you to preview again.
 
-**Do not publish a race where live-timing only has run 1** of a two-run race. That is
-half a race. The importer should refuse; if it does not, stop and fix that.
+Importing again replaces the race's preliminary results completely, so a racer
+removed from live-timing does not linger. Official results are never touched. The
+whole import is one database transaction (`import_preliminary_results`, migration
+0034), so it lands whole or not at all.
+
+**The import refuses**, and lists every reason at once, when:
+
+- the race already has official results, or is canceled;
+- the season's scoring rules are not set (**/admin/season**);
+- live-timing sent a different race than the id asked for, which means the id is
+  wrong;
+- live-timing has no racers yet, or nobody has a complete time;
+- **the schedule says two runs and live-timing only has run 1.** That is half a race.
+  If a complete single-run race is refused, the race is marked as two runs and
+  should not be (see *Importing the schedule*);
+- a racer has no age class it can read, or one name appears twice. Fix it on
+  live-timing's side or ask the timer. A guessed class is a wrong result.
+
+**How Open Class racers are stored** (decided 2026-11-28): an Open racer keeps their
+real age class. The `open_*` columns hold their result against the other Open
+racers of their gender, which is the result that counts. The `class_*` columns hold
+what they would have scored in their age class, computed as if they alone had
+raced in it, so they never move anyone else. That age-class result is kept for
+reference and never counts. Older payloads record some Open racers only as
+`MOP`/`FOP`, with no age class; those have `class_*` left empty.
+
+**Preliminary points can differ from official by 0.01.** Live-timing carries
+hundredths only, and the ski area's file is the official source. An Open Class
+election made after the start list closed is not in live-timing either. The preview
+says both.
+
+Not built yet: showing preliminary results publicly, and overriding a
+disqualification a referee overturns before the official file arrives. Until they
+exist, nothing in the app shows imported results outside the preview.
+
+Roughly 85% of racers come through unchanged from preliminary to official. What
+moves is mostly the entry list, so when results are shown publicly, the banner
+should say *who raced may still change* rather than cast doubt on the times.
 
 ### When the official file arrives
 

@@ -112,6 +112,11 @@ const GROUPS: Group[] = [
         title: 'Live-timing ids',
         description: 'Looked up from the date and venue. You confirm.',
       },
+      {
+        href: '/admin/results',
+        title: 'Preliminary results',
+        description: 'Fetched from live-timing. Preview first; nothing is saved until you import.',
+      },
     ],
   },
   {
