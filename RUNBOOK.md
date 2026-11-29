@@ -78,22 +78,23 @@ the fallback. Its instructions are at the top. Put real addresses in the SQL edi
 in the file: this repository is public. `supabase/grant-officer.sql` and `grant-admin.sql`
 give access directly to somebody who already has an account.
 
-#### Turning off public sign-up
+#### Public sign-up is off
 
-In this order:
+Turned off on 29 November 2026, in two places: `shouldCreateUser: false` in
+`web/src/app/sign-in/actions.ts`, and **Allow new users to sign up** at
+https://supabase.com/dashboard/project/onudczzsjwqbclatpxep/auth/providers. Leave the Email
+provider there **on**: sign-in links use it. Inviting somebody still makes their account.
 
-1. Deploy the officers page. Done 29 November 2026. One officer had signed in again by
-   then; the other three had not, and Melissa chose to go on.
-2. Set `shouldCreateUser: false` in `web/src/app/sign-in/actions.ts` and deploy. Every
-   officer signs out and in again. The sign-in form then makes no accounts, but Supabase
-   itself still would until step 3.
-3. Turn off **Allow new users to sign up** at
-   https://supabase.com/dashboard/project/onudczzsjwqbclatpxep/auth/providers. Leave the
-   Email provider **on**: sign-in links use it. Every officer signs in once more.
+This has nothing to do with the opt-in form for texts, which uses no accounts and stays
+open to anyone, including out-of-region racers.
 
-If anyone is locked out, turn the setting back on; nothing else needs undoing. This order
-was tested against a local copy of Supabase Auth: existing officers and newly invited ones
-could sign in with sign-up off, and everyone else was refused.
+Tested first against a local copy of Supabase Auth: existing officers and newly invited ones
+could sign in, and everyone else was refused. On the day, one of the four officers had
+signed in again before it was turned off.
+
+If an officer is locked out, check the address on the officers page. If that is right, look
+in Supabase's auth logs. Turning the setting back on does not by itself send a link to an
+address with no account, because the form no longer makes one.
 
 The sign-in page says "Check your email" whether or not the address has an account. One
 difference remains: asking twice within a minute may give a "wait" message, only

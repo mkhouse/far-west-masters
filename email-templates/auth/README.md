@@ -16,9 +16,9 @@ Paste the same HTML into **both**:
 | **Confirm signup** | Anyone signing in for the very first time |
 
 An officer invited at `/admin/officers` has a confirmed account from the start, so their
-first email is **Magic Link**. Keep **Confirm signup** the same anyway: it is what anyone
-else signing in for the first time receives until public sign-up is turned off (see
-"Turning off public sign-up" in RUNBOOK.md), including an officer invited by SQL.
+first email is **Magic Link**. Public sign-up is off (see "Public sign-up is off" in
+RUNBOOK.md), so **Confirm signup** should not be sent at all. Keep the two the same anyway,
+in case sign-up is ever turned back on.
 
 Subject line for both:
 
