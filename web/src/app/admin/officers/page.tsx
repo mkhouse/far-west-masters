@@ -1,0 +1,202 @@
+/**
+ * Who has access to this app. Admins only.
+ *
+ * The rules are in the database, not here: see migration 0038 and lib/officers.ts. What
+ * this page leaves out — no buttons against your own name, or the last admin's — is a
+ * courtesy, not the control.
+ */
+
+import Link from 'next/link'
+import { requireAppUser } from '@/lib/auth'
+import { formatDay } from '@/lib/format'
+import { OFFICER_ORIGIN } from '@/lib/hosts'
+import { INVITE_DAYS, inviteAge, inviteExpired } from '@/lib/invitations'
+import { loadOfficers, type ChangeRow } from '@/lib/officers'
+import { pacificDate } from '@/lib/race-weekends'
+import { changeRole, inviteOfficer, removeOfficer, revokeInvite } from './actions'
+import { ConfirmButton, InviteForm } from './controls'
+
+const day = (iso: string) => formatDay(pacificDate(new Date(iso)))
+
+function describeChange(c: ChangeRow): string {
+  switch (c.action) {
+    case 'invited':
+      return `invited ${c.subject_label} as ${c.new_role}`
+    case 'invite_revoked':
+      return `revoked the invitation to ${c.subject_label}`
+    case 'granted':
+      return `gave ${c.subject_label} access as ${c.new_role}`
+    case 'role_changed':
+      return `changed ${c.subject_label} from ${c.old_role} to ${c.new_role}`
+    case 'removed':
+      return `removed access from ${c.subject_label}, who was ${c.old_role}`
+  }
+}
+
+export default async function OfficersPage() {
+  const me = await requireAppUser('admin')
+  const { officers, invites, changes } = await loadOfficers()
+  const admins = officers.filter((o) => o.role === 'admin').length
+
+  return (
+    <main className="mx-auto max-w-3xl px-6 py-12">
+      <p className="text-sm">
+        <Link href="/admin" className="text-neutral-600 underline">
+          &larr; Admin
+        </Link>
+      </p>
+      <h1 className="mt-4 text-xl font-semibold">Officer accounts</h1>
+      <p className="mt-1 text-sm text-neutral-600">
+        Who can use this app. A change takes effect the next time they load a page.
+      </p>
+
+      <section className="mt-8">
+        <h2 className="font-medium">
+          {officers.length} {officers.length === 1 ? 'person has' : 'people have'} access
+        </h2>
+        <ul className="mt-3 space-y-3">
+          {officers.map((o) => {
+            const name = [o.first_name, o.last_name].filter(Boolean).join(' ')
+            const label = name || o.email
+            const self = o.user_id === me.userId
+            const lastAdmin = o.role === 'admin' && admins === 1
+            const other = o.role === 'admin' ? 'processor' : 'admin'
+            return (
+              <li
+                key={o.user_id}
+                className="rounded-lg border border-neutral-200 bg-surface p-4 dark:border-neutral-800"
+              >
+                <p className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <span className="font-medium">
+                    {label}
+                    {self && <span className="font-normal text-neutral-600"> (you)</span>}
+                  </span>
+                  <span className="text-sm text-fwm-navy">
+                    {o.role === 'admin' ? 'Admin' : 'Processor'}
+                  </span>
+                </p>
+                <p className="mt-0.5 text-sm break-words text-neutral-600">
+                  {name && `${o.email} · `}
+                  {o.last_sign_in_at
+                    ? `last signed in ${day(o.last_sign_in_at)}`
+                    : 'has never signed in'}
+                </p>
+                <p className="mt-0.5 text-sm text-neutral-600">
+                  {o.person_id ? (
+                    <>
+                      Linked to{' '}
+                      <Link href={`/members/${o.person_id}`} className="text-fwm-navy underline">
+                        their member record
+                      </Link>
+                    </>
+                  ) : (
+                    'Not linked to a member record, so messages they send show their email.'
+                  )}
+                </p>
+
+                {self ? (
+                  <p className="mt-3 text-sm text-neutral-600">
+                    Another admin has to change your role or remove you.
+                  </p>
+                ) : lastAdmin ? (
+                  <p className="mt-3 text-sm text-neutral-600">
+                    The last admin cannot be changed or removed.
+                  </p>
+                ) : (
+                  <div className="mt-3 flex flex-wrap items-start gap-2">
+                    <ConfirmButton
+                      action={changeRole}
+                      fields={{ user_id: o.user_id, role: other }}
+                      label={other === 'admin' ? 'Make admin' : 'Make processor'}
+                      question={
+                        other === 'admin'
+                          ? `Make ${label} an admin? They will be able to invite and remove people, including you.`
+                          : `Make ${label} a processor? They will no longer be able to manage access, the schedule or groups.`
+                      }
+                      confirm={`Yes, make ${other}`}
+                      pending="Changing…"
+                    />
+                    <ConfirmButton
+                      danger
+                      action={removeOfficer}
+                      fields={{ user_id: o.user_id }}
+                      label="Remove access"
+                      question={`Remove access from ${label}? They are locked out from their next page. Messages they sent stay in the log under their name.`}
+                      confirm="Yes, remove access"
+                      pending="Removing…"
+                    />
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      </section>
+
+      {invites.length > 0 && (
+        <section className="mt-10">
+          <h2 className="font-medium">
+            {invites.length} unclaimed {invites.length === 1 ? 'invitation' : 'invitations'}
+          </h2>
+          <ul className="mt-3 space-y-3">
+            {invites.map((i) => {
+              const expired = inviteExpired(i.created_at)
+              return (
+                <li
+                  key={i.email}
+                  className="rounded-r-lg border-l-[3px] border-fwm-amber bg-fwm-amber/10 p-4"
+                >
+                  <p className="font-medium break-words text-fwm-amber-text">
+                    {i.email} · {i.role}
+                  </p>
+                  <p className="mt-0.5 text-sm">
+                    Invited {inviteAge(i.created_at)} ({day(i.created_at)}).{' '}
+                    {expired
+                      ? 'Expired: invite them again if they still need access.'
+                      : `Works for ${INVITE_DAYS} days.`}
+                  </p>
+                  {i.note && <p className="mt-0.5 text-sm">{i.note}</p>}
+                  <div className="mt-3 flex flex-wrap">
+                    <ConfirmButton
+                      danger
+                      action={revokeInvite}
+                      fields={{ email: i.email }}
+                      label="Revoke"
+                      question={`Revoke the invitation to ${i.email}?`}
+                      confirm="Yes, revoke"
+                      pending="Revoking…"
+                    />
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
+
+      <section className="mt-10 rounded-lg border border-neutral-200 bg-surface p-5 dark:border-neutral-800">
+        <h2 className="mb-4 font-medium">Invite someone</h2>
+        <InviteForm action={inviteOfficer} />
+        <p className="mt-4 text-sm text-neutral-600">
+          The app does not email them. Tell them to sign in within {INVITE_DAYS} days, with
+          exactly that address, at <span className="break-words">{OFFICER_ORIGIN}/sign-in</span>
+        </p>
+      </section>
+
+      {changes.length > 0 && (
+        <section className="mt-10">
+          <h2 className="font-medium">Recent changes</h2>
+          <ul className="mt-3 divide-y divide-neutral-200 text-sm dark:divide-neutral-800">
+            {changes.map((c) => (
+              <li key={c.id} className="py-2 break-words">
+                <span className="text-neutral-600">{day(c.at)}</span> · {c.actor_label}{' '}
+                {describeChange(c)}
+                {c.reason && <span className="text-neutral-600">. {c.reason}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </main>
+  )
+}

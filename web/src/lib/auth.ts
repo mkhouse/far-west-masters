@@ -15,6 +15,7 @@ import 'server-only'
 import { getUser } from './supabase/server'
 import { supabaseAdmin } from './supabase/admin'
 import { escapeLike, exactEmail } from './email-match'
+import { inviteExpired } from './invitations'
 
 export type AppRole = 'admin' | 'processor'
 
@@ -42,8 +43,9 @@ export interface AppUser {
  * can request a magic link, so access requires a matching row in `app_users`,
  * which only an admin can create. Signing in is not the same as being let in.
  *
- * The one way an `app_users` row appears without an admin running SQL is an
- * invitation that admin recorded earlier — see claimInvitation below.
+ * Rows are created by claiming an invitation an admin recorded — see claimInvitation
+ * below — and changed or removed at /admin/officers. The grant is read on every request,
+ * so removing it takes effect on the next one.
  */
 export async function getAppUser(): Promise<AppUser | null> {
   const user = await getUser()
@@ -62,7 +64,7 @@ export async function getAppUser(): Promise<AppUser | null> {
   // No grant yet. Before refusing, see whether an admin already decided this
   // person may come in. Reached only on the unauthorized path, so an ordinary
   // request by an already-granted officer never touches the invitations table.
-  if (!data) return claimInvitation(user.id, user.email ?? null)
+  if (!data) return claimInvitation(user)
 
   return {
     userId: data.user_id as string,
@@ -98,29 +100,34 @@ function personName(embedded: unknown): string | null {
  * advance. This only converts it, so that adding an officer does not require both
  * people to be present at the same time.
  *
- * The email address is the match key, and therefore the credential: whoever can
- * read that mailbox becomes this officer. That is already true of magic-link
- * sign-in, but it is why an unclaimed invitation should be revoked (deleted) once
- * it is no longer wanted, rather than left lying around.
+ * The email address is the credential: whoever can read that mailbox becomes this
+ * officer. So an invitation lasts 7 days, needs an address proved to be theirs, and
+ * when made at /admin/officers belongs to the one account made with it. The database
+ * checks all three again as it claims (migration 0038), so a revocation arriving
+ * between the read and the claim wins.
  *
  * @returns the newly granted user, or null if there was no invitation for them.
  */
-async function claimInvitation(userId: string, email: string | null): Promise<AppUser | null> {
-  if (!email) return null
+async function claimInvitation(user: {
+  id: string
+  email?: string
+  email_confirmed_at?: string
+}): Promise<AppUser | null> {
+  if (!user.email || !user.email_confirmed_at) return null
 
   const db = supabaseAdmin()
-  const lowered = email.toLowerCase()
+  const lowered = user.email.toLowerCase()
 
   const { data: invite } = await db
     .from('app_user_invites')
-    .select('email, role')
+    .select('email, created_at, account_id')
     .eq('email', lowered)
     .is('claimed_at', null)
     .maybeSingle()
 
   if (!invite) return null
-
-  const role = invite.role as AppRole
+  if (inviteExpired(invite.created_at as string)) return null
+  if (invite.account_id && invite.account_id !== user.id) return null
 
   // Link to their member record where the emails match, so the send log shows a
   // name rather than an address. A missing link is survivable — the log falls back
@@ -134,30 +141,15 @@ async function claimInvitation(userId: string, email: string | null): Promise<Ap
   const personId =
     exactEmail((candidates ?? []) as { id: string; email: string | null }[], lowered)?.id ?? null
 
-  // `ignoreDuplicates` matters: two requests can arrive together on first sign-in
-  // — a page and its data fetch — and both would find the same open invitation.
-  // Whichever loses the race must not error, and must not grant twice.
-  const { error: insertError } = await db
-    .from('app_users')
-    .upsert({ user_id: userId, role, person_id: personId }, {
-      onConflict: 'user_id',
-      ignoreDuplicates: true,
-    })
+  const { data: role, error } = await db.rpc('claim_officer_invite', {
+    p_user: user.id,
+    p_person: personId,
+  })
+  if (error || !role) return null
 
-  if (insertError) return null
-
-  // Mark the invitation used. Conditioned on it still being unclaimed so that a
-  // concurrent request cannot overwrite the first claim's timestamp.
-  await db
-    .from('app_user_invites')
-    .update({ claimed_at: new Date().toISOString(), claimed_user_id: userId })
-    .eq('email', lowered)
-    .is('claimed_at', null)
-
-  // No name on this path: the invitation carries an email and a role, and the
-  // member record it points at has not been read. The next request goes through
-  // getAppUser, which embeds it.
-  return { userId, email, role, personId, name: null }
+  // No name on this path: the member record has not been read. The next request goes
+  // through getAppUser, which embeds it.
+  return { userId: user.id, email: user.email, role: role as AppRole, personId, name: null }
 }
 
 /**

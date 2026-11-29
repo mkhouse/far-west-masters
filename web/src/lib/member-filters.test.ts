@@ -49,6 +49,7 @@ const ALL: MemberFilter = {
   texting: null,
   missingUsssa: false,
   query: '',
+  weekend: null,
 }
 
 describe('filterFromParams', () => {
@@ -84,6 +85,7 @@ describe('filterFromParams', () => {
       texting: 'eligible',
       missingUsssa: true,
       query: 'lovelace',
+      weekend: '2026-12-05',
     }
     expect(filterFromParams(filterToParams(original) as never)).toEqual(original)
   })
@@ -221,6 +223,7 @@ describe('applyFilter — search', () => {
     expect(applyFilter([person({ first_name: 'Ada', last_name: 'X' })], {
       ...ALL,
       query: '55',
+      weekend: null,
     })).toHaveLength(0)
   })
 
@@ -262,6 +265,7 @@ describe('applyFilter — texting state and USSA', () => {
       texting: 'eligible',
       missingUsssa: true,
       query: 'lovelace',
+      weekend: null,
     })
     expect(found).toHaveLength(1)
   })
@@ -285,6 +289,7 @@ describe('describeFilter', () => {
         texting: 'eligible',
         missingUsssa: false,
         query: '',
+        weekend: null,
       })
     ).toBe('Non-members · opted-in for texts')
   })
@@ -295,5 +300,17 @@ describe('describeFilter', () => {
 
   it('mentions a missing USSA number', () => {
     expect(describeFilter({ ...ALL, missingUsssa: true })).toContain('missing USSA')
+  })
+})
+
+describe('race weekend', () => {
+  it('keeps only people entered in it', () => {
+    const people = [person({ race_weekends: ['2026-12-05'] }), person({ race_weekends: [] }), person()]
+    expect(applyFilter(people, { ...ALL, weekend: '2026-12-05' })).toHaveLength(1)
+    expect(applyFilter(people, { ...ALL, weekend: '2027-01-22' })).toHaveLength(0)
+  })
+
+  it('is named in the send log', () => {
+    expect(describeFilter({ ...ALL, weekend: '2026-12-05' })).toBe('Racing the weekend of 2026-12-05')
   })
 })

@@ -26,3 +26,15 @@ export function formatPhone(phone: string | null): string {
   // one somebody needs to see in order to fix it.
   return m ? `(${m[1]}) ${m[2]}-${m[3]}` : phone
 }
+
+/**
+ * '2026-12-05' as '5 Dec 2026'. From the string, never through `new Date`: see
+ * formatRaceDate in lib/races.ts for the day that loses.
+ */
+export function formatDay(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  const month = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ][m - 1]
+  return month ? `${d} ${month} ${y}` : iso
+}

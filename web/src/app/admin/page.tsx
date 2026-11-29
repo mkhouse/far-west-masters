@@ -133,8 +133,9 @@ const GROUPS: Group[] = [
         description: 'The contact number templates hand to members.',
       },
       {
+        href: '/admin/officers',
         title: 'Officer accounts',
-        description: 'Invitations and roles \u2014 SQL scripts for now.',
+        description: 'Who can use this app: invite, change a role, remove.',
       },
     ],
   },

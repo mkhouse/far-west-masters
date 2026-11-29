@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isUselessErrorMessage, signInErrorMessage } from './sign-in-errors'
+import { isUnknownAddress, isUselessErrorMessage, signInErrorMessage } from './sign-in-errors'
 
 describe('isUselessErrorMessage', () => {
   it('recognises the one that actually happened', () => {
@@ -62,4 +62,21 @@ describe('signInErrorMessage', () => {
       expect(signInErrorMessage(raw).length).toBeGreaterThan(0)
     }
   })
+})
+
+describe('isUnknownAddress', () => {
+  it.each([
+    { code: 'otp_disabled', message: 'Signups not allowed for otp' },
+    { code: 'signup_disabled', message: 'Signups not allowed for this instance' },
+    { message: 'Signups not allowed for otp' },
+  ])('hides %j, which would say who is an officer', (error) =>
+    expect(isUnknownAddress(error)).toBe(true)
+  )
+
+  it.each([
+    { code: 'over_email_send_rate_limit', message: 'Email rate limit exceeded' },
+    { code: 'unexpected_failure', message: 'Error sending magic link email' },
+    { message: '{}' },
+    {},
+  ])('still reports %j', (error) => expect(isUnknownAddress(error)).toBe(false))
 })

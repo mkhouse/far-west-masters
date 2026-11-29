@@ -33,6 +33,20 @@ export function isUselessErrorMessage(raw: string | null | undefined): boolean {
 }
 
 /**
+ * Did Supabase refuse because the address has no account?
+ *
+ * That must look exactly like success. With sign-up off, it is the one answer that would
+ * turn the form into a way to find out which addresses are officers.
+ */
+export function isUnknownAddress(error: { code?: string; message?: string }): boolean {
+  return (
+    error.code === 'otp_disabled' ||
+    error.code === 'signup_disabled' ||
+    /signups? not allowed/i.test(error.message ?? '')
+  )
+}
+
+/**
  * The message to put on the sign-in page.
  *
  * A meaningful message from Supabase is passed through — "email rate limit exceeded"

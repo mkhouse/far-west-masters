@@ -15,11 +15,10 @@ Paste the same HTML into **both**:
 | **Magic Link** | Anyone who has signed in before |
 | **Confirm signup** | Anyone signing in for the very first time |
 
-Both, because the app calls `signInWithOtp` with `shouldCreateUser: true` — officers
-are invited rather than signing themselves up, so a first-time officer is created on
-first sign-in and receives the *signup* template. Updating only "Magic Link" leaves
-every new officer with Supabase's default text, which is exactly the person least
-equipped to recognise it as legitimate.
+An officer invited at `/admin/officers` has a confirmed account from the start, so their
+first email is **Magic Link**. Keep **Confirm signup** the same anyway: it is what anyone
+else signing in for the first time receives until public sign-up is turned off (see
+"Turning off public sign-up" in RUNBOOK.md), including an officer invited by SQL.
 
 Subject line for both:
 

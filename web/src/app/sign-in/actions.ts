@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation'
 import { supabaseServer } from '@/lib/supabase/server'
-import { signInErrorMessage } from '@/lib/sign-in-errors'
+import { isUnknownAddress, signInErrorMessage } from '@/lib/sign-in-errors'
 
 /**
  * Send a magic-link sign-in email.
@@ -50,7 +50,8 @@ export async function requestMagicLink(formData: FormData) {
     },
   })
 
-  if (error) {
+  // An address with no account gets the same page as one with: see isUnknownAddress.
+  if (error && !isUnknownAddress(error)) {
     // Surface transport failures (misconfigured SMTP, rate limits) rather than
     // claiming success — those are operator problems worth seeing.
     //

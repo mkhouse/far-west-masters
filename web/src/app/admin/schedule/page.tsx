@@ -21,6 +21,7 @@ import { archivedSeasons, fromArchive, fromLive, SCHEDULE_URL, type SourceKind }
 import { formatRaceDate } from '@/lib/races'
 import { existingRacesFor } from '@/lib/existing-races'
 import { applySchedule, createSeason, setActiveSeason } from './actions'
+import { SavedSchedule } from '../saved-schedule'
 import { SubmitButton } from '../../submit-button'
 
 export default async function SchedulePage({
@@ -160,6 +161,14 @@ export default async function SchedulePage({
           {params.created && <>Season {season} created. </>}
           {params.activated && <>{season} is now the active season.</>}
         </p>
+      )}
+
+      {seasonRow && (
+        <SavedSchedule
+          seasonId={seasonRow.id as string}
+          seasonName={seasonRow.name as string}
+          open
+        />
       )}
 
       {/* --- season and source --- */}

@@ -25,6 +25,17 @@ jobs:
   checks:
     runs-on: ubuntu-latest
 
+    # For officers-db.test.ts, which is skipped without it. Throwaway.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+
     steps:
       # v5 rather than v4: the actions themselves run in a Node runtime that GitHub
       # provides, separate from the Node this project builds on. GitHub deprecated the
@@ -62,6 +73,8 @@ jobs:
       # each area covers — and what it deliberately does not.
       - name: Tests
         run: npm test
+        env:
+          TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
 
       # Warnings do not fail the build; errors do. Worth keeping that way — a lint
       # warning blocking a deploy on race morning would be the wrong trade.

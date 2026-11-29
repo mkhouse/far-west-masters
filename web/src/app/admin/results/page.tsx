@@ -14,6 +14,7 @@ import { requireAppUser } from '@/lib/auth'
 import { fetchAll } from '@/lib/fetch-all'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { pacificDate } from '@/lib/race-weekends'
+import { SavedSchedule } from '../saved-schedule'
 import { ResultsImport } from './results-import'
 import { OfficialImport } from './official-import'
 
@@ -87,6 +88,8 @@ export default async function ResultsPage() {
         written. Nothing is saved until you import, and an import re-checks that
         the source has not changed since you looked.
       </p>
+
+      {season && <SavedSchedule seasonId={season.id} seasonName={season.name} />}
 
       {listed.length === 0 ? (
         <p className="mt-6 text-sm text-neutral-600">

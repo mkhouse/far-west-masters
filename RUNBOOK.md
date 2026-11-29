@@ -40,40 +40,64 @@ history is the first place to check — see
 
 ### Officer accounts in the app
 
-Signing in and being allowed in are separate. Anyone can request a magic link;
-access requires a row in the `app_users` table, which only an admin can create.
+Signing in and being allowed in are separate. Access requires a row in the `app_users`
+table. Roles: `admin` (season setup, schedule, groups, and who has access) and
+`processor` (import results, send messages). Give `processor` unless someone genuinely
+needs to manage other people's access.
 
-Roles: `admin` (season setup, schedule, user management) and `processor` (import
-results, send messages). Give `processor` unless someone genuinely needs to manage
-other people's access.
+**Everything is at https://fwm-apps.mkinthehouse.com/admin/officers** (admins only):
 
-**To add an officer:** edit the email, role and note at the top of
-`supabase/invite-officer.sql`, run it in the Supabase SQL editor, and tell them to
-sign in at `/sign-in`. Their access is created automatically the first time they do.
-You do not need to be available when it happens, and they never see a refusal.
+* **Invite.** Email, role and why. The app does not email them: tell them to sign in at
+  https://fwm-apps.mkinthehouse.com/sign-in within 7 days, with exactly that address.
+  Access is created when they do, and they never see a refusal.
+* **Revoke** an invitation nobody has claimed. After 7 days it stops working anyway.
+  Inviting again starts a new 7 days.
+* **Change a role** or **remove access**. Both take effect the next time that person
+  loads a page. Messages they sent stay in the log under their name.
 
-This works in either order — someone who has already signed in and bounced off "Not
-authorized" gets access on their next page load.
+Nobody can change or remove themselves, and the last admin cannot be changed or removed.
+The database enforces both (migration 0038), so they hold in the SQL editor too. To hand
+over, invite the new admin first, then have **them** remove you.
 
-**An outstanding invitation is a standing grant to whoever controls that mailbox.**
-That is already true of magic-link sign-in, but an invitation makes it a decision
-taken in advance, so revoke ones you no longer want: delete the row while
-`claimed_at` is null. Once claimed, deleting the invitation achieves nothing —
-remove their `app_users` row instead.
+**Every change is recorded** in `app_user_changes`, with who made it and when; the page
+shows the latest 20. Changes made in the SQL editor appear as "Somebody outside the app".
+Nothing in the app can edit or delete that record.
 
-**Check for unclaimed invitations each season** and delete what is not needed. Public
-sign-up is still on in Supabase, so an unclaimed address could be registered by somebody
-else first. Turning it off means creating officer accounts by hand; not done yet.
+**Why an invitation makes an account straight away.** The address is the credential: if
+the account were left until first sign-in, a stranger could register the address first.
+The account has no password, so the only way in is a link sent to that mailbox, and only
+that account can claim the invitation. If someone had already registered the address
+without confirming it, their account is deleted and replaced. If it was confirmed, for
+instance a former officer, its password is changed and its sessions end.
 
-**Put real addresses in the SQL editor, not in the file.** This repository is public.
+If someone reports "Not authorized" or "This page couldn't load" despite being invited,
+check that they used the address you invited, and that it was within 7 days.
 
-If someone reports "Not authorized" despite being invited, they almost certainly
-signed in with a different address than the one you invited. A magic link requested
-with a different email creates a different account entirely. Both queries at the end
-of the invite script will show it: they will appear in neither list.
+**If the page cannot be used** (no admin can sign in), `supabase/invite-officer.sql` is
+the fallback. Its instructions are at the top. Put real addresses in the SQL editor, not
+in the file: this repository is public. `supabase/grant-officer.sql` and `grant-admin.sql`
+give access directly to somebody who already has an account.
 
-`supabase/grant-officer.sql` does the same job directly, for someone who has already
-signed in. Prefer the invitation.
+#### Turning off public sign-up
+
+**Not done yet, as of 29 November 2026.** Nothing needs it on once 0038 and the officers
+page are live. Until it is off, anyone can create a sign-in account, though not one with
+access. In this order:
+
+1. Deploy the officers page. Every officer signs out and in again.
+2. Set `shouldCreateUser: false` in `web/src/app/sign-in/actions.ts` and deploy. Every
+   officer signs out and in again.
+3. Turn off **Allow new users to sign up** at
+   https://supabase.com/dashboard/project/onudczzsjwqbclatpxep/auth/providers. Leave the
+   Email provider **on**: sign-in links use it. Every officer signs in once more.
+
+If anyone is locked out, turn the setting back on; nothing else needs undoing. This order
+was tested against a local copy of Supabase Auth: existing officers and newly invited ones
+could sign in with sign-up off, and everyone else was refused.
+
+The sign-in page says "Check your email" whether or not the address has an account. One
+difference remains: asking twice within a minute may give a "wait" message, only
+for an address that has one.
 
 ## Regular operations
 
@@ -174,6 +198,9 @@ Two sources, same content: the copy in this repository under
 `archive/<season>/schedule/`, or farwestmasters.org directly.
 
 **Preview first — it writes nothing.** Then Apply.
+
+**What is already on file** is at the top of this screen, by weekend, with entries and
+status. The same list is folded at the top of **/admin/results**, which processors can open.
 
 The published page lists race *weekends*; `races` holds one row per race. That
 expansion is the whole job, so **the preview lists every race it would create rather
@@ -720,11 +747,26 @@ texts**, **awaiting intro**, **not opted in**, **opted out**, **suppressed**, **
 phone**. Those six are exhaustive — everyone is in exactly one — so the counts are
 the fastest picture of where the club stands.
 
+**Opted in** shows the date somebody consented, in Pacific time; **Sort: Newest opt-in**
+puts the latest first. Filling in the form again does not change it. Dates from before
+August 2026 came across from Airtable.
+
+**Racing** lists a race weekend once somebody is entered in it and it starts within 14
+days, until the Tuesday after. Choosing one switches to Everyone, because people who are
+not members race too. Races on back-to-back days are one weekend, whatever the venue. An
+old link to a weekend no longer listed matches nobody.
+
+**Text** on a row starts a message to that person. **Text 28 of these 45** starts one to
+the list on screen; the number is how many can be texted. Both open Compose, and consent
+is worked out again when it sends. The list, the count and the send all come from
+`web/src/lib/directory.ts`. Until 29 November 2026 the send did not know who was a current
+member, so "Inactive" would have included them. No filtered message had been sent.
+
 Open a member to see the dates behind that state, which groups they are in, every
 message they have been sent with its delivery result, and anything they have texted
 back.
 
-**Read-only for now.** Corrections to a member record still need SQL. Editing
+**The record itself is read-only for now.** Corrections, except the USSA number, still need SQL. Editing
 arrives with the opt-in review queue, along with the audit trail those fields need.
 
 ### The send log
@@ -905,6 +947,21 @@ That runs everything, from the repository root, in about a second. `npm run test
 re-runs on save while you work. The runner is [Vitest](https://vitest.dev); the
 configuration is `vitest.config.mts`.
 
+**When a change touches who has access, also run the tests that need a database.** They
+are skipped without one; GitHub always runs them. With Docker:
+
+```bash
+docker run -d --rm --name fwm-test-db -e POSTGRES_PASSWORD=test -p 127.0.0.1:54398:5432 postgres:17
+```
+
+```bash
+TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:54398/postgres npx vitest run
+```
+
+```bash
+docker stop fwm-test-db
+```
+
 **When a change touches the scoring or the standings, also run the end-to-end
 check:**
 
@@ -976,6 +1033,9 @@ files — and so that what is *not* guaranteed is equally visible.
 | **CSV parsing** | `web/src/lib/asr-csv.test.ts` | Newlines inside quoted fields do not corrupt the row or the ones after it — the trap that has now appeared in two different exports. |
 | **Failed intros** | `web/src/lib/intro-failures.test.ts` | Somebody whose intro was permanently rejected is marked as such, and somebody who has since been introduced successfully is not — however many failures sit behind them. |
 | **Delivery outcomes** | `web/src/lib/delivery.test.ts` | Only `failed` and `undelivered` count as final, so an intro still in flight is never re-sent; and only intro sends can un-introduce somebody, so an ordinary race text bouncing never drops a member out of every audience. |
+| **Who has access** | `web/src/lib/officers-db.test.ts` | In a real Postgres, as the role the app uses: nobody changes themselves; the last admin stays, by the screen, by SQL, or when two requests race; the app cannot write the tables directly; invitations expire, and belong to one account; removal keeps the send log and cannot be undone by a leftover invitation; every change is recorded. |
+| **Letting people in** | `web/src/lib/auth.test.ts`, `officers.test.ts`, `admin/officers/actions.test.ts` | A removal or demotion takes effect on the next request. Invitations are refused when expired, unconfirmed, or for another account. Inviting replaces an account nobody confirmed. Every officer action asks for an admin first. |
+| **Filtered texts** | `web/src/lib/directory.test.ts` | The directory and the send mean the same people by a filter, including current members and race weekends. |
 | **Opt-in matching** | `web/src/lib/opt-in-review.test.ts` | A submission is matched to a member on mobile, then email, then USSA number — in that order, because a USSA number typed on a public form is the one most likely to be a digit out. A number that failed to normalise is tried again rather than left lost. Nothing matches on a value the submission never gave, and a wildcard such as `%@%` matches nobody. |
 | **What the opt-in form may change** | `web/src/lib/opt-in-rules.test.ts` | It never clears a STOP and never replaces an email. Either one waits for review. |
 | **Email lookups** | `web/src/lib/email-match.test.ts` | Escaped, then compared exactly, so an address is never read as a pattern. |
@@ -1016,8 +1076,8 @@ not.
 
 Worth knowing before trusting a green run:
 
-- **Postgres itself.** The tests assert that each query asks for the right people, but
-  they run against a stub — nothing proves the database comes back with the right rows.
+- **Postgres itself**, apart from who has access. The other tests assert that each query
+  asks for the right people, but they run against a stub — nothing proves the database comes back with the right rows.
   Closing this needs integration tests against a local Supabase.
 - **Server actions.** Sending, opt-in submission and roster import all touch the
   database and are verified by hand today.
@@ -1052,7 +1112,8 @@ Rarely needed, but this is what it looks like:
 Work through this list with the person taking over:
 
 1. Add them as an owner on Supabase, Twilio, Vercel and GitHub.
-2. Give them an `admin` role in `app_users`.
+2. Invite them as an admin at https://fwm-apps.mkinthehouse.com/admin/officers. Once they
+   are in, they can remove you.
 3. Walk through one real race import and one real message send together.
 4. Show them this file, and the "READ FIRST" section of `scoring-history.md`.
 5. Make sure they know they can change this document.

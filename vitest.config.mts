@@ -11,8 +11,8 @@
  * rules that are expensive to get wrong and cheap to test.
  *
  * WHAT DOES NOT, yet:
- *   * Server actions that talk to Supabase. Those need a real Postgres
- *     (`supabase start`) and belong in a separate integration project.
+ *   * Server actions that talk to Supabase. The exception is officers-db.test.ts, which
+ *     runs when TEST_DATABASE_URL names a throwaway Postgres and is skipped otherwise.
  *   * Anything rendering a page. Playwright over the opt-in form is the right tool,
  *     and is worth adding once the app stops changing shape weekly.
  */

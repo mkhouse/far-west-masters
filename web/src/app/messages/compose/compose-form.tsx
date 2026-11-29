@@ -379,6 +379,7 @@ export function ComposeForm({
           <input type="hidden" name="f_texting" value={filterParams.filter ?? ''} />
           <input type="hidden" name="f_missing" value={filterParams.missing ?? ''} />
           <input type="hidden" name="f_q" value={filterParams.q ?? ''} />
+          <input type="hidden" name="f_weekend" value={filterParams.weekend ?? ''} />
         </>
       )}
       {/* One panel with divided sections, matching the send log and the members

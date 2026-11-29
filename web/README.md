@@ -48,7 +48,8 @@ directly or through a chain, **the build fails** rather than shipping a key that
 read every member's phone number.
 
 Authentication is magic-link. Note that a valid login is deliberately not enough:
-access also requires a row in `app_users`, which only an admin can create.
+access also requires a row in `app_users`, which only an admin's invitation creates.
+Access is managed at `/admin/officers`; the rules are in the database (migration 0038).
 
 ## Scoring
 

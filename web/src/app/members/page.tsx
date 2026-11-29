@@ -12,9 +12,8 @@
 
 import Link from 'next/link'
 import { requireAppUser } from '@/lib/auth'
-import { supabaseAdmin } from '@/lib/supabase/admin'
-import { introFailures, withIntroFailures } from '@/lib/intro-failures'
-import { membersForSeason, membershipContext } from '@/lib/membership'
+import { loadDirectory } from '@/lib/directory'
+import { entrantsOf, pacificDate, weekendLabel } from '@/lib/race-weekends'
 import { MembershipBanner } from '../membership-banner'
 import {
   CONSENT_STATE_LABEL,
@@ -22,36 +21,17 @@ import {
   consentState,
   type ConsentState,
 } from '@/lib/members'
-import { formatPhone } from '@/lib/format'
+import { formatDay, formatPhone } from '@/lib/format'
 import {
   MEMBERSHIP,
   applyFilter,
   describeFilter,
   filterFromParams,
   filterToParams,
-  type FilterablePerson,
 } from '@/lib/member-filters'
 import { CopyButton } from './copy-button'
 import { UsssaField } from './usssa-field'
 import { CopyEmailsButton } from './copy-emails'
-
-interface PersonRow {
-  id: string
-  first_name: string
-  last_name: string
-  status: string
-  usssa: number | null
-  phone: string | null
-  email: string | null
-  opt_in_at: string | null
-  intro_sent_at: string | null
-  opted_out_at: string | null
-  sms_never: boolean
-  /** Derived per request, not stored — see lib/intro-failures.ts. */
-  intro_failed?: boolean
-  /** Holds a membership for the season being shown — see lib/membership.ts. */
-  is_member?: boolean
-}
 
 /**
  * Filters offered above the list, ordered so the two that can be messaged come
@@ -106,56 +86,45 @@ export default async function MembersPage({
     filter?: string
     missing?: string
     membership?: string
+    weekend?: string
+    sort?: string
   }>
 }) {
   await requireAppUser()
-  const { q, filter, missing, membership } = await searchParams
-  const db = supabaseAdmin()
+  const params = await searchParams
 
   // One filter object, shared with the send path. The directory and the audience
   // it produces are computed by the same code — if they diverged, a message would
   // go somewhere other than the list it was chosen from.
-  const currentFilter = filterFromParams({ q, filter, missing, membership })
-  const { query, texting: activeState, missingUsssa } = currentFilter
+  const currentFilter = filterFromParams(params)
+  const { query, texting: activeState, missingUsssa, weekend: activeWeekend } = currentFilter
   const activeMembership = currentFilter.membership
+  // Order only. It never decides who is listed or who a message reaches.
+  const newestFirst = params.sort === 'opted-in'
 
   // Everyone, then filtered in memory. At ~300 members that is one small query and
   // no pagination to get wrong; if this club ever reaches thousands, the search
   // moves into the database and this comment becomes the reason why.
-  const { data } = await db
-    .from('people')
-    .select(
-      'id, first_name, last_name, status, usssa, phone, email, opt_in_at, intro_sent_at, opted_out_at, sms_never'
-    )
-    .order('last_name')
-    .order('first_name')
+  const { people: everyone, weekends, freshness } = await loadDirectory()
 
-  // Decorate with failed intros before anything filters or counts, so "needs intro
-  // text" and "intro text failed" are separated everywhere on this page rather than
-  // in one place and not another.
-  // Whether somebody is a member is a lookup against the memberships table, not a
-  // value on the person — see task #52. `display` is usually the current season, and
-  // falls back to the most recent imported one between 1 September and the first
-  // import of the new year, so the directory is never inexplicably empty.
-  const { display, freshness } = await membershipContext()
-  const currentMembers = await membersForSeason(display.season)
+  const matches = applyFilter(everyone, currentFilter)
+  if (newestFirst) {
+    matches.sort((a, b) => (b.opt_in_at ?? '').localeCompare(a.opt_in_at ?? ''))
+  }
 
-  const everyone = withIntroFailures(
-    (data ?? []) as unknown as PersonRow[],
-    await introFailures()
-  ).map((p) => ({ ...p, is_member: currentMembers.has(p.id) })) as unknown as PersonRow[]
-
-  const matches = applyFilter(
-    everyone as unknown as FilterablePerson[],
-    currentFilter
-  ) as unknown as PersonRow[]
+  // A chip changes its own value and keeps the rest.
+  const current = {
+    ...filterToParams(currentFilter),
+    sort: newestFirst ? 'opted-in' : '',
+  }
+  const link = (change: Record<string, string>) => qs({ ...current, ...change })
 
   const missingUsssaCount = everyone.filter((p) => !p.usssa).length
 
   const membershipCounts = Object.fromEntries(
     Object.entries(MEMBERSHIP).map(([key, m]) => [
       key,
-      everyone.filter((p) => m.matches(p as unknown as FilterablePerson)).length,
+      everyone.filter(m.matches).length,
     ])
   )
 
@@ -169,7 +138,7 @@ export default async function MembersPage({
   }
 
   return (
-    <main className="mx-auto max-w-6xl px-6 py-12">
+    <main className="mx-auto w-full max-w-6xl px-6 py-12">
       <MembershipBanner freshness={freshness} />
 
       <h1 className="text-xl font-semibold">Members</h1>
@@ -185,14 +154,16 @@ export default async function MembersPage({
       {/* A plain form: search lives in the URL, so a result is a shareable link and
           the back button behaves. No client-side JavaScript involved. */}
       <form className="flex gap-2">
-        {activeState && <input type="hidden" name="filter" value={activeState} />}
-        {missingUsssa && <input type="hidden" name="missing" value="usssa" />}
-        <input type="hidden" name="membership" value={activeMembership} />
+        {Object.entries(current).map(
+          ([name, value]) =>
+            name !== 'q' &&
+            value && <input key={name} type="hidden" name={name} value={value} />
+        )}
         <input
           name="q"
           defaultValue={query}
           placeholder="Name, phone or email"
-          className="flex-1 rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm dark:border-neutral-700"
+          className="min-w-0 flex-1 rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm dark:border-neutral-700"
         />
         <button
           type="submit"
@@ -202,11 +173,7 @@ export default async function MembersPage({
         </button>
         {query && (
           <Link
-            href={qs({
-              filter: activeState ?? '',
-              missing: missingUsssa ? 'usssa' : '',
-              membership: activeMembership,
-            })}
+            href={link({ q: '' })}
             className="self-center px-2 text-sm text-neutral-600 underline"
           >
             Clear
@@ -228,12 +195,7 @@ export default async function MembersPage({
               // Clicking the active chip deselects it and falls back to everyone,
               // like the other two rows. Every chip on this screen behaves the same
               // way, so nobody has to remember which ones toggle.
-              href={qs({
-                membership: active ? 'all' : key,
-                filter: activeState ?? '',
-                q: query,
-                missing: missingUsssa ? 'usssa' : '',
-              })}
+              href={link({ membership: active ? 'all' : key })}
               title={active ? 'Clear this filter' : undefined}
               className={chipClass(active)}
             >
@@ -243,17 +205,47 @@ export default async function MembersPage({
           )
         })}
         <Link
-          href={qs({
-            membership: 'all',
-            filter: activeState ?? '',
-            q: query,
-            missing: missingUsssa ? 'usssa' : '',
-          })}
+          href={link({ membership: 'all' })}
           className={chipClass(activeMembership === 'all')}
         >
           Everyone <span className="opacity-60">{everyone.length}</span>
         </Link>
       </div>
+
+      {/* Only weekends with entries, from two weeks before until the Tuesday after —
+          see offeredWeekends. Choosing one switches to Everyone, because people who
+          are not members race too and would silently be missing from the list. */}
+      {weekends.length > 0 && (
+        <>
+          <p className="mt-4 text-sm font-medium text-neutral-600">Racing</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {weekends.map((w) => {
+              const active = w.firstDate === activeWeekend
+              return (
+                <Link
+                  key={w.firstDate}
+                  href={link(
+                    active ? { weekend: '' } : { weekend: w.firstDate, membership: 'all' }
+                  )}
+                  title={active ? 'Clear this filter' : undefined}
+                  className={chipClass(active)}
+                >
+                  {w.venues.join(' / ') || 'Race'}, {weekendLabel(w)}{' '}
+                  <span className="opacity-60">{entrantsOf(w.days.flatMap((d) => d.races))}</span>
+                </Link>
+              )
+            })}
+          </div>
+        </>
+      )}
+      {activeWeekend && !weekends.some((w) => w.firstDate === activeWeekend) && (
+        <p className="mt-4 text-sm text-neutral-600">
+          That race weekend is not listed now, so it matches nobody.{' '}
+          <Link href={link({ weekend: '' })} className="text-fwm-navy underline">
+            Clear it
+          </Link>
+        </p>
+      )}
 
       <p className="mt-4 text-sm font-medium text-neutral-600">Texting</p>
       {/* No "everyone" chip here: each chip toggles, so no filter selected already
@@ -275,12 +267,7 @@ export default async function MembersPage({
               // Clicking the active chip clears it. The whole chip is the control —
               // a small × inside a chip is a target you have to aim at, and these
               // get used on a phone.
-              href={qs({
-                filter: active ? '' : s,
-                q: query,
-                missing: missingUsssa ? 'usssa' : '',
-                membership: activeMembership,
-              })}
+              href={link({ filter: active ? '' : s })}
               title={active ? 'Clear this filter' : undefined}
               className={chipClass(active)}
             >
@@ -296,12 +283,7 @@ export default async function MembersPage({
         {/* A member without a USSA number cannot race, so this is an action list
             rather than a curiosity. Clicking it again clears it. */}
         <Link
-          href={qs({
-            filter: activeState ?? '',
-            q: query,
-            missing: missingUsssa ? '' : 'usssa',
-            membership: activeMembership,
-          })}
+          href={link({ missing: missingUsssa ? '' : 'usssa' })}
           title={missingUsssa ? 'Clear this filter' : undefined}
           className={chipClass(missingUsssa)}
         >
@@ -310,53 +292,54 @@ export default async function MembersPage({
         </Link>
       </div>
 
-      {/* The send action, offered only for the two states that have opted in.
-          Every other filter has no button at all — the absence is the rule, rather
-          than a check somewhere that has to be remembered.
+      {/* The send action. The list on screen decides who is considered, and consent
+          decides who is reached — both worked out again on the server when it sends.
+          So the button counts only people who can be texted, and there is no button
+          when that is nobody. */}
+      {(() => {
+        const reachable = matches.filter((p) => consentState(p) === 'eligible').length
+        const narrowed =
+          activeMembership !== 'all' || missingUsssa || query.length > 0 || !!activeWeekend
 
-          And only when the list on screen IS the audience. Narrowing by membership,
-          USSA or a search term produces a set the send path cannot express: every
-          audience is computed fresh at send time from consent alone. Offering the
-          button anyway would mean a button under a list of sixteen that texts
-          ninety-three people. */}
-      {activeState &&
-        MESSAGEABLE[activeState] &&
-        (() => {
-          const narrowed =
-            activeMembership !== 'all' || missingUsssa || query.length > 0
+        // The whole of one texting state keeps its own audience: the intro text is
+        // the one send that reaches people who have not finished opting in.
+        const whole = !narrowed && activeState ? MESSAGEABLE[activeState] : undefined
+        if (matches.length === 0 || (!whole && reachable === 0)) return null
 
-          // Narrowed by membership, USSA or a search: send to exactly this slice.
-          // The filter travels as parameters and is re-resolved server-side, so
-          // the count below is what the page computed, not what decides delivery.
-          const href = narrowed
-            ? `/messages/compose?${new URLSearchParams({
-                audience: 'filtered',
-                ...Object.fromEntries(
-                  Object.entries(filterToParams(currentFilter)).filter(([, v]) => v)
-                ),
-              })}`
-            : `/messages/compose?audience=${MESSAGEABLE[activeState]!.audience}`
+        const href = whole
+          ? `/messages/compose?audience=${whole.audience}`
+          : `/messages/compose?${new URLSearchParams({
+              audience: 'filtered',
+              ...Object.fromEntries(
+                Object.entries(filterToParams(currentFilter)).filter(([, v]) => v)
+              ),
+            })}`
+        const unreachable = matches.length - reachable
 
-          return (
-            <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-fwm-navy/30 bg-fwm-navy/5 px-4 py-3">
-              <Link
-                href={href}
-                className="rounded-md bg-fwm-navy px-4 py-2 text-sm font-medium text-white"
-              >
-                {narrowed
-                  ? `Message these ${matches.length}`
-                  : MESSAGEABLE[activeState]!.action}
-              </Link>
-              <span className="text-sm text-neutral-600 dark:text-neutral-400">
-                {/* The audience is recomputed when you send, so someone opting in
-                    between these two screens should not look like a bug. */}
-                {narrowed
-                  ? `${describeFilter(currentFilter)} — recounted when you send.`
-                  : `Goes to everyone in this state at the moment you send, which is ${counts.get(activeState)} right now.`}
-              </span>
-            </div>
-          )
-        })()}
+        return (
+          <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-fwm-navy/30 bg-fwm-navy/5 px-4 py-3">
+            <Link
+              href={href}
+              className="rounded-md bg-fwm-navy px-4 py-2 text-sm font-medium text-background"
+            >
+              {whole
+                ? whole.action
+                : unreachable
+                  ? `Text ${reachable} of these ${matches.length}`
+                  : `Text ${matches.length === 1 ? 'this 1' : `these ${matches.length}`}`}
+            </Link>
+            <span className="text-sm text-neutral-600 dark:text-neutral-400">
+              {whole
+                ? `Goes to everyone in this state at the moment you send, which is ${matches.length} right now.`
+                : `${describeFilter(currentFilter)}. ${
+                    unreachable
+                      ? `${unreachable} cannot be texted; the list says why. `
+                      : ''
+                  }Recounted when you send.`}
+            </span>
+          </div>
+        )
+      })()}
 
       </div>
 
@@ -375,6 +358,24 @@ export default async function MembersPage({
             </p>
             {/* Acts on the list as filtered, which is the point — the filters are
                 how you build the list you want to email. */}
+            <p className="text-sm text-neutral-600">
+              Sort:{' '}
+              {newestFirst ? (
+                <Link href={link({ sort: '' })} className="text-fwm-navy underline">
+                  Name
+                </Link>
+              ) : (
+                <span className="font-medium">Name</span>
+              )}
+              {' · '}
+              {newestFirst ? (
+                <span className="font-medium">Newest opt-in</span>
+              ) : (
+                <Link href={link({ sort: 'opted-in' })} className="text-fwm-navy underline">
+                  Newest opt-in
+                </Link>
+              )}
+            </p>
             <CopyEmailsButton
               emails={matches.map((p) => p.email ?? '').filter(Boolean)}
             />
@@ -394,6 +395,7 @@ export default async function MembersPage({
                 <th className="px-3 py-2.5 font-medium">USSA</th>
                 <th className="px-3 py-2.5 font-medium">Member status</th>
                 <th className="px-3 py-2.5 font-medium">Texting</th>
+                <th className="px-3 py-2.5 font-medium">Opted in</th>
                 <th className="px-5 py-2.5" />
               </tr>
             </thead>
@@ -432,7 +434,19 @@ export default async function MembersPage({
                     <td className={`whitespace-nowrap px-3 py-3 ${stateClass(state)}`}>
                       {CONSENT_STATE_LABEL[state]}
                     </td>
-                    <td className="px-5 py-3 text-right">
+                    <td className="whitespace-nowrap px-3 py-3 tabular-nums text-neutral-600">
+                      {p.opt_in_at ? formatDay(pacificDate(new Date(p.opt_in_at))) : '—'}
+                    </td>
+                    <td className="space-x-2 whitespace-nowrap px-5 py-3 text-right">
+                      {state === 'eligible' && (
+                        <Link
+                          href={`/messages/compose?audience=people&people=${p.id}`}
+                          aria-label={`Text ${p.first_name} ${p.last_name}`}
+                          className="whitespace-nowrap rounded-md bg-fwm-navy px-3 py-1.5 text-sm font-medium text-background"
+                        >
+                          Text
+                        </Link>
+                      )}
                       <Link
                         href={`/members/${p.id}`}
                         className="whitespace-nowrap rounded-md border border-neutral-300 px-3 py-1.5 text-sm hover:border-fwm-navy dark:border-neutral-700"
@@ -451,8 +465,8 @@ export default async function MembersPage({
             {matches.map((p, i) => {
               const state = consentState(p)
               return (
-                <li key={p.id}>
-                  <Link href={`/members/${p.id}`} className="block px-5 py-3">
+                <li key={p.id} className="flex items-center gap-3 pr-5">
+                  <Link href={`/members/${p.id}`} className="block min-w-0 flex-1 py-3 pl-5">
                     <div className="flex items-baseline justify-between gap-3">
                       <span className="truncate font-medium">
                         <span className="mr-2 tabular-nums font-normal text-neutral-400">
@@ -470,8 +484,19 @@ export default async function MembersPage({
                     </p>
                     <p className="mt-0.5 text-sm text-neutral-600">
                       {p.usssa ? `USSA ${p.usssa}` : 'USSA number missing'}
+                      {p.opt_in_at &&
+                        ` · opted in ${formatDay(pacificDate(new Date(p.opt_in_at)))}`}
                     </p>
                   </Link>
+                  {state === 'eligible' && (
+                    <Link
+                      href={`/messages/compose?audience=people&people=${p.id}`}
+                      aria-label={`Text ${p.first_name} ${p.last_name}`}
+                      className="shrink-0 rounded-md bg-fwm-navy px-3 py-2 text-sm font-medium text-background"
+                    >
+                      Text
+                    </Link>
+                  )}
                 </li>
               )
             })}

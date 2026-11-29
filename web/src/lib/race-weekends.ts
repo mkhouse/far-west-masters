@@ -240,6 +240,33 @@ export function weekendLabel(weekend: RaceWeekend): string {
   return `${day(weekend.firstDate)} ${month(weekend.firstDate)} – ${day(weekend.lastDate)} ${month(weekend.lastDate)}`
 }
 
+/** The first Tuesday after a date. A Tuesday gives the following one. */
+export function tuesdayAfter(iso: string): string {
+  // weekdayIndex counts from Monday, so Tuesday is 1.
+  return addDays(iso, (8 - weekdayIndex(iso)) % 7 || 7)
+}
+
+/** How long before its first race a weekend is offered on the members directory. */
+const OFFER_DAYS_BEFORE = 14
+
+/**
+ * The weekends offered as filters on the members directory, soonest first.
+ *
+ * Melissa, 2026-11-29: only once there are entries, only from two weeks before, and
+ * gone on the Tuesday after. Every weekend that qualifies is listed, because three
+ * can fall inside two weeks around Alpine and Palisades.
+ *
+ * @param today 'YYYY-MM-DD' in Pacific.
+ */
+export function offeredWeekends(races: WeekendRace[], today: string): RaceWeekend[] {
+  return groupIntoWeekends(races).filter(
+    (w) =>
+      w.days.some((d) => d.races.some((r) => r.entrantPersonIds.length > 0)) &&
+      today >= addDays(w.firstDate, -OFFER_DAYS_BEFORE) &&
+      today < tuesdayAfter(w.lastDate)
+  )
+}
+
 /** One choice on the compose screen's race picker. */
 export interface WeekendOption {
   label: string

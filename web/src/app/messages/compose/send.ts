@@ -22,14 +22,8 @@ import { redirect } from 'next/navigation'
 import { requireAppUser } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { resolveAudience, type AudienceKind } from '@/lib/audiences'
-import {
-  FILTER_COLUMNS,
-  applyFilter,
-  filterFromParams,
-  filterToParams,
-  type FilterablePerson,
-  type MemberFilter,
-} from '@/lib/member-filters'
+import { peopleMatching } from '@/lib/directory'
+import { filterFromParams, filterToParams, type MemberFilter } from '@/lib/member-filters'
 import { additionsLength, checkSendability, composeBody } from '@/lib/sms/segments'
 import { describePlaceholders, findPlaceholders } from '@/lib/templates'
 import { sendMany, twilioConfig } from '@/lib/sms/twilio'
@@ -127,13 +121,9 @@ async function recipientsFor(
       // can reach anyone who has not opted in.
       if (!opts.filter) return { people: [], incompleteConsent: false }
 
-      const { data } = await db.from('people').select(FILTER_COLUMNS)
-      const candidates = applyFilter(
-        (data ?? []) as unknown as FilterablePerson[],
-        opts.filter
-      )
+      const candidates = await peopleMatching(opts.filter)
       return {
-        people: (candidates as unknown as GatePerson[]).filter(passesGate),
+        people: candidates.filter(passesGate),
         incompleteConsent: false,
       }
     }
@@ -241,6 +231,7 @@ export async function sendMessage(formData: FormData) {
           filter: String(formData.get('f_texting') ?? ''),
           missing: String(formData.get('f_missing') ?? ''),
           q: String(formData.get('f_q') ?? ''),
+          weekend: String(formData.get('f_weekend') ?? ''),
         })
       : undefined
 

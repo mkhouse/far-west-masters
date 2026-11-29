@@ -57,6 +57,7 @@ export default async function ComposePage({
     filter?: string
     missing?: string
     q?: string
+    weekend?: string
   }>
 }) {
   const params = await searchParams

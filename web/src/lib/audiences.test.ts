@@ -311,6 +311,7 @@ describe('a filter can only narrow the audience, never widen it', () => {
     texting: null,
     missingUsssa: false,
     query: '',
+    weekend: null,
   }
 
   it('applies the gate after the filter has chosen candidates', async () => {

@@ -65,6 +65,13 @@ export interface MemberFilter {
   missingUsssa: boolean
   /** Free-text search over name, phone and email. */
   query: string
+  /**
+   * The first date of a race weekend, or null for any.
+   *
+   * A weekend that is no longer offered matches NOBODY: an old
+   * link must never quietly become a wider list.
+   */
+  weekend: string | null
 }
 
 /** Everything the filters read. Kept in one string so queries cannot drift. */
@@ -82,6 +89,8 @@ export interface FilterablePerson {
    * not entitled to call anybody a current member.
    */
   is_member?: boolean
+  /** First dates of the offered weekends they are entered in. Set by lib/directory.ts. */
+  race_weekends?: string[]
   id: string
   first_name: string
   last_name: string
@@ -101,6 +110,7 @@ export function filterFromParams(params: {
   filter?: string
   missing?: string
   q?: string
+  weekend?: string
 }): MemberFilter {
   const membership =
     params.membership &&
@@ -113,6 +123,7 @@ export function filterFromParams(params: {
     texting: (params.filter as ConsentState) || null,
     missingUsssa: params.missing === 'usssa',
     query: (params.q ?? '').trim(),
+    weekend: (params.weekend ?? '').trim() || null,
   }
 }
 
@@ -123,6 +134,7 @@ export function filterToParams(f: MemberFilter): Record<string, string> {
     filter: f.texting ?? '',
     missing: f.missingUsssa ? 'usssa' : '',
     q: f.query,
+    weekend: f.weekend ?? '',
   }
 }
 
@@ -155,6 +167,7 @@ export function applyFilter(
     }
     if (f.texting && consentState(p) !== f.texting) return false
     if (f.missingUsssa && p.usssa) return false
+    if (f.weekend && !p.race_weekends?.includes(f.weekend)) return false
     if (f.membership !== 'all' && !MEMBERSHIP[f.membership].matches(p)) {
       return false
     }
@@ -171,6 +184,9 @@ export function applyFilter(
 export function describeFilter(f: MemberFilter): string {
   const parts: string[] = []
 
+  // First, because it is what the message is about. The date rather than a name: the
+  // log is read after the weekend has stopped being offered.
+  if (f.weekend) parts.push(`Racing the weekend of ${f.weekend}`)
   if (f.membership !== 'all') parts.push(MEMBERSHIP[f.membership]?.label ?? f.membership)
   if (f.texting) {
     // Imported lazily to avoid a cycle: members.ts does not know about filters.

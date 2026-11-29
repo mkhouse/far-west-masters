@@ -16,13 +16,8 @@ import 'server-only'
 
 import { supabaseAdmin } from './supabase/admin'
 import { introFailures } from './intro-failures'
-import {
-  FILTER_COLUMNS,
-  applyFilter,
-  describeFilter,
-  type FilterablePerson,
-  type MemberFilter,
-} from './member-filters'
+import { peopleMatching } from './directory'
+import { describeFilter, type MemberFilter } from './member-filters'
 
 export type AudienceKind =
   | 'group' // a named group an admin maintains: test groups, officials, board
@@ -391,11 +386,7 @@ export async function resolveAudience(
         }
       }
 
-      const { data } = await db.from('people').select(FILTER_COLUMNS)
-      const candidates = applyFilter(
-        (data ?? []) as unknown as FilterablePerson[],
-        filter
-      )
+      const candidates = await peopleMatching(filter)
       const { eligible, excluded } = explainExclusions(candidates)
 
       return {

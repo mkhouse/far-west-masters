@@ -9,10 +9,12 @@ import {
   entrantsOf,
   groupIntoWeekends,
   mondayOf,
+  offeredWeekends,
   pacificDate,
   racesOnDays,
   reachOf,
   shortDay,
+  tuesdayAfter,
   validPreviewDate,
   visibleWeekend,
   weekendContaining,
@@ -264,5 +266,52 @@ describe('weekendContaining', () => {
 
   it('is null for a race id that is not in the season', () => {
     expect(weekendContaining(SEASON, ['nope'])).toBeNull()
+  })
+})
+
+describe('tuesdayAfter', () => {
+  it.each([
+    ['2026-12-06', '2026-12-08'], // Sunday
+    ['2027-04-10', '2027-04-13'], // Saturday
+    ['2027-03-08', '2027-03-09'], // Monday
+    ['2027-03-09', '2027-03-16'], // Tuesday
+    ['2027-03-10', '2027-03-16'], // Wednesday
+  ])('%s is followed by %s', (from, to) => expect(tuesdayAfter(from)).toBe(to))
+})
+
+describe('offeredWeekends, for the members directory', () => {
+  const entered = (date: string) => race(date, 'Somewhere', [], ['p1'])
+  const first = (races: WeekendRace[], today: string) =>
+    offeredWeekends(races, today).map((w) => w.firstDate)
+
+  it('starts 14 days before the first race', () => {
+    const jan = [entered('2027-01-22'), entered('2027-01-23')]
+    expect(first(jan, '2027-01-07')).toEqual([])
+    expect(first(jan, '2027-01-08')).toEqual(['2027-01-22'])
+  })
+
+  it('needs somebody entered', () => {
+    expect(first([race('2027-01-22', 'Mammoth Mountain')], '2027-01-20')).toEqual([])
+  })
+
+  it('stays through Monday and goes on Tuesday', () => {
+    const dec = [entered('2026-12-05'), entered('2026-12-06')]
+    expect(first(dec, '2026-12-07')).toEqual(['2026-12-05'])
+    expect(first(dec, '2026-12-08')).toEqual([])
+  })
+
+  it('lists all three when three qualify', () => {
+    const races = ['2027-02-19', '2027-02-27', '2027-03-05'].map(entered)
+    expect(first(races, '2027-02-19')).toEqual(['2027-02-19', '2027-02-27', '2027-03-05'])
+  })
+
+  it.each([
+    ['2027-03-04', ['2027-03-04']],
+    ['2027-03-08', ['2027-03-05']],
+    ['2027-03-03', ['2027-03-03', '2027-03-05']],
+    ['2027-03-09', ['2027-03-05', '2027-03-09']],
+  ])('a race on %s beside 5–7 March gives %j', (extra, expected) => {
+    const races = ['2027-03-05', '2027-03-06', '2027-03-07', extra].map(entered)
+    expect(first(races, '2027-03-01')).toEqual(expected)
   })
 })
