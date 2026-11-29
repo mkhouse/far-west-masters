@@ -389,4 +389,55 @@ describe.skipIf(!URL_)('officer access, in Postgres', () => {
       expect(await changes()).toEqual([])
     })
   })
+  // Not about officers: here because this file has the database.
+  describe('functions with a fixed schema (migration 0041)', () => {
+    const season = randomUUID()
+    const race = randomUUID()
+    const row = {
+      competitor_name: 'Ada L', bib: 1, gender: 'F', age_class: 'F05', is_open_class: false, status: null,
+    }
+    const results = async () =>
+      (await db.query('select competitor_name, status from results where race_id = $1 order by status', [race])).rows
+
+    it('import results and replace standings as before, whatever the caller searches', async () => {
+      await db.query(
+        `insert into seasons (id, name, year, best_n, points_scale) values ($1, '2090-2091', 2091, 0, '{}')`, [season])
+      await db.query(
+        `insert into races (id, season_id, name, slug, date, discipline, run_count, factor)
+         values ($1, $2, 'R', 'r-2091', '2091-01-01', 'SL', 2, 730)`, [race, season])
+      // A caller's own schema, with a decoy in it.
+      await db.query('create schema decoy; create table decoy.results (x int); grant usage on schema decoy to service_role')
+      await db.query('set search_path = decoy')
+      try {
+        await asApp(db, 'select public.import_preliminary_results($1, $2, $3, $4, $5, $6)',
+          [race, 'raw', '{}', 'v', null, JSON.stringify([row])])
+        await asApp(db, 'select public.import_official_results($1, $2, $3, $4, $5, $6, $7)',
+          [race, 'raw', '{}', 'v', null, null, JSON.stringify([row])])
+        await asApp(db, 'select public.replace_season_standings($1, $2)', [season, JSON.stringify([{
+          competitor_name: 'Ada L', age_class: 'F05', gender: 'F', is_open_class: false, total_points: 5,
+          starts: 1, finishes: 1, class_rank: '1', elected_open_mid_season: false, provisional: false,
+          entries: [{ race_id: race, class_points: 5, class_rank: 1, counted: true, publication: 'official' }],
+        }])])
+      } finally {
+        await db.query('reset search_path')
+      }
+      expect((await results()).map((r) => r.status).sort()).toEqual(['official', 'preliminary'])
+      expect((await db.query('select total_points from standings where season_id = $1', [season])).rows)
+        .toEqual([{ total_points: 5 }])
+    })
+
+    it('still stamp a change', async () => {
+      const { rows: [p] } = await db.query(
+        `insert into people (first_name, last_name, updated_at) values ('A', 'L', '2000-01-01') returning id`)
+      await asApp(db, `update people set last_name = 'M' where id = $1`, [p.id])
+      const { rows } = await db.query('select updated_at > now() - interval $$1 minute$$ as fresh from people where id = $1', [p.id])
+      expect(rows).toEqual([{ fresh: true }])
+    })
+
+    it('still switch row security on for a new table', async () => {
+      await db.query('create table brand_new (x int)')
+      const { rows } = await db.query(`select relrowsecurity from pg_class where oid = 'brand_new'::regclass`)
+      expect(rows).toEqual([{ relrowsecurity: true }])
+    })
+  })
 })

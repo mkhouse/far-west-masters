@@ -1184,6 +1184,9 @@ Rarely needed, but this is what it looks like:
   loses it.
 - **Adding a file to `web/public/`** — name it in the `matcher` in `web/src/proxy.ts` too,
   or it is treated as a page and redirected on the public hostnames. A test fails until it is.
+- **A new database function** — give it a `search_path`, and revoke it from `public`,
+  `anon` and `authenticated`. Migration 0041 did that for the ones there were. Run it again
+  to check: it fails, naming the function, if one was missed.
 - **Rotating a key** — replace it in the Supabase/Twilio dashboard, update
   `web/.env.local` locally and the environment variables in Vercel.
 
