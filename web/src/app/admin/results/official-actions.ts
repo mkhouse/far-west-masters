@@ -11,6 +11,7 @@
 import { revalidatePath } from 'next/cache'
 import { requireAppUser } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+import { recalculateAfterImport } from '@/lib/standings'
 import { parseAceResults } from '@fwm/results-engine/parseAce'
 import { comparePreliminary } from '@fwm/results-engine/comparePreliminary'
 import { scoreOfficial } from '@fwm/results-engine/scoreOfficial'
@@ -55,6 +56,8 @@ export interface OfficialState {
   matchedByName?: string[]
   rows?: PreviewRow[]
   imported?: number
+  /** What happened to the season standings after the import. */
+  standings?: string
 }
 
 async function loadRace(raceId: string) {
@@ -125,7 +128,11 @@ async function prepare(raceId: string, path: string) {
     : null
 
   const [{ data: prelimRows }, { data: people }] = await Promise.all([
-    db.from('results').select('competitor_name, person_id').eq('race_id', raceId).eq('status', 'preliminary'),
+    db
+      .from('results')
+      .select('competitor_name, person_id, age_class, is_open_class')
+      .eq('race_id', raceId)
+      .eq('status', 'preliminary'),
     db.from('people').select('id, first_name, last_name, results_first_name'),
   ])
   const rows = matchOfficialPeople(scored.rows, prelimRows ?? [], people ?? [])
@@ -214,8 +221,10 @@ export async function importOfficial(
     })
     if (error) return { ok: false, error: `Nothing was imported: ${error.message}` }
 
+    const standings = await recalculateAfterImport(raceId)
     revalidatePath('/admin/results')
-    return { ok: true, imported: (data as { rows: number } | null)?.rows ?? rows.length }
+    revalidatePath('/admin/standings')
+    return { ok: true, imported: (data as { rows: number } | null)?.rows ?? rows.length, standings }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) }
   }

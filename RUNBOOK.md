@@ -316,6 +316,37 @@ taken from ACE's name suffix (`Hejna, Ethan (M01)`), with both results.
 Not built yet: recomputing season standings from these rows, and showing them
 publicly.
 
+### Season standings
+
+**https://fwm-apps.mkinthehouse.com/admin/standings** shows the active season's
+standings. They are recalculated automatically after every preliminary or official
+import. The import screen says so, and says in red if the recalculation failed. Use
+**Recalculate standings** after anything else that changes them: a canceled race, a
+race marked as not counting, or a correction.
+
+- **Which results count:** official where ACE's file has been imported, otherwise
+  preliminary (decided 2026-11-28). A row resting on any preliminary race is marked
+  provisional (**p**), and the page lists the preliminary races. Races marked not
+  counting (the FIS races at Big Sky) and canceled races are left out.
+- **Best-N** is the season's stored `best_n` (13 for 2026-2027). If the number of
+  counting races changes, the page warns that best-N may be out of date; change it on
+  **/admin/season**.
+- **Open Class:** each race's points go to the group the racer scored in that race. A
+  racer who elected Open part-way through has two rows, both starred, as ACE
+  published Tim Stewart in 2026. An Open racer's age-class result never counts.
+- **Who is who:** a racer is their member record where one was matched, otherwise
+  their name. ACE spells people differently from race to race ("Stewart, Tim" /
+  "Stewart, Timothy"), so an unmatched racer can split into two rows. Matching them
+  to their member record joins them. Recalculation refuses, and says so, if two
+  unmatched racers in one group share a name.
+- **Awards:** racers with fewer than 6 starts are marked. The waiver for racers 70
+  and over is a committee decision and is not applied.
+
+**Ties share a place.** Two racers on the same time both get the higher place and its
+points, and the next racer is placed two lower: tied for 2nd both score 80, and the
+next is 4th. Until 2026-11-28 the engine gave one of them the lower points; ACE has
+always done it this way.
+
 ### Sending a text
 
 1. Choose the audience — a race, a series, or all members.
@@ -828,6 +859,19 @@ npm test
 That runs everything, from the repository root, in about a second. `npm run test:watch`
 re-runs on save while you work. The runner is [Vitest](https://vitest.dev); the
 configuration is `vitest.config.mts`.
+
+**When a change touches the scoring or the standings, also run the end-to-end
+check:**
+
+```bash
+npm run season --workspace results-engine
+```
+
+It scores ACE's 2025 and 2026 race files through the app's own code, builds the
+standings, and compares every total, rank, start, finish and per-race cell with what
+ACE published. Both seasons match 100%. It prints every spelling it joined, because
+the archive has no member records to join them by. It exits non-zero on any mismatch.
+It is how the tie bug above was found.
 
 **When a change touches `results-engine/`, also run the production build before
 pushing:**

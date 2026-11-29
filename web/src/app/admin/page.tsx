@@ -117,6 +117,11 @@ const GROUPS: Group[] = [
         title: 'Results',
         description: 'Preliminary from live-timing, official from ACE. Preview first; nothing is saved until you import.',
       },
+      {
+        href: '/admin/standings',
+        title: 'Standings',
+        description: 'Best-N totals, recalculated after every import. Provisional until ACE’s files are in.',
+      },
     ],
   },
   {

@@ -113,7 +113,17 @@ export function rankStandings(
   racesInSeason: number,
   season?: number
 ): RankedStanding[] {
-  const n = bestNForSeason(racesInSeason, season)
+  return rankWithBestN(racers, bestNForSeason(racesInSeason, season))
+}
+
+/**
+ * rankStandings with best-N given rather than derived.
+ *
+ * The application uses the season's stored `best_n`, which an officer set and
+ * verified against the published rules; the parity harnesses derive it from
+ * the number of races, as above. Both rank identically from there.
+ */
+export function rankWithBestN(racers: SeasonRacer[], n: number): RankedStanding[] {
 
   // Compute each racer's total first; ranking depends only on the totals.
   const withTotals = racers.map((r) => {

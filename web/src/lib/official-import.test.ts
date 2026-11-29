@@ -125,6 +125,16 @@ describe('matchOfficialPeople', () => {
     ])
   })
 
+  it('matches ACE’s other spelling to the same race’s preliminary row in the same class', () => {
+    const r = { competitorName: 'Stewart, Timothy', ageClass: 'M10', isOpenClass: false } as PreliminaryRow
+    const prelim = [{ competitor_name: 'Stewart, Tim', person_id: 'p-tim', age_class: 'M10', is_open_class: false }]
+    expect(matchOfficialPeople([r], prelim, [])[0]).toMatchObject({ personId: 'p-tim', matchedBy: 'preliminary' })
+    // Not across classes: a different class is not evidence of the same racer.
+    expect(
+      matchOfficialPeople([{ ...r, ageClass: 'M9' }], prelim, [])[0]!.personId
+    ).toBeNull()
+  })
+
   it('matches nobody when two people share the name', () => {
     expect(matchOfficialPeople([row('Smith, Don')], [], people)[0]).toMatchObject({
       personId: null,

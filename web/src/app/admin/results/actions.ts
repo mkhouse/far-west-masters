@@ -11,6 +11,7 @@
 import { revalidatePath } from 'next/cache'
 import { requireAppUser } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+import { recalculateAfterImport } from '@/lib/standings'
 import { parseLiveTiming } from '@fwm/results-engine/parseLiveTiming'
 import {
   PRELIMINARY_PARSER_VERSION,
@@ -54,6 +55,8 @@ export interface ResultsActionState {
   rows?: PreviewRow[]
   /** Set by a completed import. */
   imported?: number
+  /** What happened to the season standings after the import. */
+  standings?: string
 }
 
 /** Fetch, parse, score and match — everything short of writing. */
@@ -163,8 +166,10 @@ export async function importResults(
     })
     if (error) return { ok: false, error: `Nothing was imported: ${error.message}` }
 
+    const standings = await recalculateAfterImport(raceId)
     revalidatePath('/admin/results')
-    return { ok: true, imported: (data as { rows: number } | null)?.rows ?? rows.length }
+    revalidatePath('/admin/standings')
+    return { ok: true, imported: (data as { rows: number } | null)?.rows ?? rows.length, standings }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) }
   }

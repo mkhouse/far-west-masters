@@ -139,6 +139,15 @@ export function OfficialImport({ raceId }: { raceId: string }) {
             {result?.ok && (
               <span className="text-fwm-teal-text">Imported {result.imported} official results.</span>
             )}
+            {result?.ok && result.standings && (
+              <span
+                className={
+                  result.standings.includes('NOT') ? 'basis-full text-fwm-burgundy' : 'basis-full text-neutral-600'
+                }
+              >
+                {result.standings}
+              </span>
+            )}
             {result && !result.ok && <span className="text-fwm-burgundy">{result.error}</span>}
           </form>
         </div>

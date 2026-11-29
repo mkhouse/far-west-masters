@@ -15,14 +15,16 @@
     "./parseLiveTiming": "./src/parseLiveTiming.ts",
     "./scorePreliminary": "./src/scorePreliminary.ts",
     "./comparePreliminary": "./src/comparePreliminary.ts",
-    "./scoreOfficial": "./src/scoreOfficial.ts"
+    "./scoreOfficial": "./src/scoreOfficial.ts",
+    "./seasonStandings": "./src/seasonStandings.ts"
   },
   "scripts": {
     "parity": "tsx bin/parity-report.ts",
     "standings": "tsx bin/standings-parity.ts",
     "cups": "tsx bin/cup-parity.ts",
     "typecheck": "tsc --noEmit",
-    "prelim": "tsx bin/prelim-parity.ts"
+    "prelim": "tsx bin/prelim-parity.ts",
+    "season": "tsx bin/season-parity.ts"
   },
   "devDependencies": {
     "@types/node": "^26.1.2",

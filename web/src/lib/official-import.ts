@@ -12,6 +12,7 @@
  */
 
 import { normalizeName } from '@fwm/results-engine/parseLiveTiming'
+import { compatibleNames } from '@fwm/results-engine/seasonStandings'
 import type { PreliminaryRow } from '@fwm/results-engine/scorePreliminary'
 import type { Comparison } from '@fwm/results-engine/comparePreliminary'
 import { hasPointsScale } from '@/lib/season-rules'
@@ -125,7 +126,10 @@ export type MatchedBy = 'preliminary' | 'name' | null
  *
  *   1. The same race's preliminary row with the same name. That row was
  *      matched by USSA number, which is the strongest evidence there is.
- *   2. Exactly one person with that name (or their results-name variant).
+ *   2. The same race's preliminary row in the same class whose name is the
+ *      same written differently ("Stewart, Tim" / "Stewart, Timothy" — ACE
+ *      does this from race to race), when exactly one such row exists.
+ *   3. Exactly one person with that name (or their results-name variant).
  *      Two people with one name match neither.
  *
  * Anyone else is written with no person and listed; under-matching is the
@@ -133,7 +137,12 @@ export type MatchedBy = 'preliminary' | 'name' | null
  */
 export function matchOfficialPeople(
   rows: PreliminaryRow[],
-  preliminary: Array<{ competitor_name: string; person_id: string | null }>,
+  preliminary: Array<{
+    competitor_name: string
+    person_id: string | null
+    age_class?: string
+    is_open_class?: boolean
+  }>,
   people: PersonName[]
 ): Array<PreliminaryRow & { personId: string | null; matchedBy: MatchedBy }> {
   const fromPrelim = new Map<string, string>()
@@ -156,6 +165,16 @@ export function matchOfficialPeople(
     const key = normalizeName(r.competitorName)
     const viaPrelim = fromPrelim.get(key)
     if (viaPrelim) return { ...r, personId: viaPrelim, matchedBy: 'preliminary' as const }
+    const variants = preliminary.filter(
+      (p) =>
+        p.person_id &&
+        p.age_class === r.ageClass &&
+        p.is_open_class === r.isOpenClass &&
+        compatibleNames(p.competitor_name, r.competitorName)
+    )
+    if (variants.length === 1) {
+      return { ...r, personId: variants[0]!.person_id, matchedBy: 'preliminary' as const }
+    }
     const named = byName.get(key)
     if (named && named.size === 1) {
       return { ...r, personId: [...named][0]!, matchedBy: 'name' as const }

@@ -64,13 +64,24 @@ export function calculateScoring(
 
     const winningTime = results[indexes[0]!]!.totalSeconds!
 
+    // TIES SHARE A PLACE. Racers on the same time get the same rank and the
+    // points for that rank, and the places beneath are skipped: two tied for
+    // 2nd both score 80, and the next racer is 4th. That is how ACE publishes
+    // them ('2(t)') — Filimon and Papazian, Alpine SL 1 of 2, 2026, both
+    // 1:21.17, both 80. Ranking by array position instead gave one of them 60,
+    // and nothing noticed, because race points (all the race parity compares)
+    // are identical for a tie.
+    let rank = 0
+    let previous: number | null = null
     indexes.forEach((idx, place) => {
       const time = results[idx]!.totalSeconds!
+      if (previous === null || Math.abs(time - previous) > 0.0005) rank = place + 1
+      previous = time
       scoring.set(idx, {
-        classRank: place + 1, // 1-based finishing position within the class
+        classRank: rank, // 1-based finishing position within the class
         racePoints: round2((factor * time) / winningTime - factor),
         // Positions past the end of the scale earn nothing.
-        classPoints: pointsScale[place] ?? 0,
+        classPoints: pointsScale[rank - 1] ?? 0,
       })
     })
   }
