@@ -1,5 +1,5 @@
 /**
- * Every fixture here is a real record, trimmed from the cached live-timing
+ * Every fixture here is a real result, with an invented member number, trimmed from the cached live-timing
  * payloads in ../fwm-results-archive/_live-timing-races.
  *
  * The traps are numbered as in migration/live-timing-format.md. None of them

@@ -61,6 +61,12 @@ taken in advance, so revoke ones you no longer want: delete the row while
 `claimed_at` is null. Once claimed, deleting the invitation achieves nothing —
 remove their `app_users` row instead.
 
+**Check for unclaimed invitations each season** and delete what is not needed. Public
+sign-up is still on in Supabase, so an unclaimed address could be registered by somebody
+else first. Turning it off means creating officer accounts by hand; not done yet.
+
+**Put real addresses in the SQL editor, not in the file.** This repository is public.
+
 If someone reports "Not authorized" despite being invited, they almost certainly
 signed in with a different address than the one you invited. A magic link requested
 with a different email creates a different account entirely. Both queries at the end
@@ -540,6 +546,8 @@ resubmitting the toll-free verification.
 | | |
 |---|---|
 | The phone number matches a member — any status | Linked, consent recorded, and the intro text sent immediately |
+| It matches, but the email is different | Consent recorded and intro sent; held for review to decide the email |
+| It matches somebody who texted STOP | Held for review; nothing changed, nothing sent |
 | No match | Held as pending for review; nothing created, nothing sent |
 
 The form promises an introductory message "shortly after", which is why the matched
@@ -549,8 +557,17 @@ Decisions built into it, all of them deliberate:
 
 - **A text can only ever be sent to a number already in the member database.** The
   form cannot be used to message an arbitrary number.
-- **Someone who previously texted STOP and then fills in the form is opted back in.**
-  Filling in a consent form is a clearer signal than an older opt-out.
+- **The form never undoes a STOP.** Only texting START from the phone does, because
+  anybody who knows a member's number can fill in the form. Someone who has texted
+  STOP gets no intro, nothing on their record changes, and the submission waits for
+  review. The thank-you page tells everyone about START. (Changed 2026-11-29; until
+  then the form opted them back in, while Twilio went on blocking the number.)
+- **The form never replaces an email address.** A different one waits for review. The
+  intro still goes out and consent is still recorded, so the form's promise holds. A
+  blank email is filled in.
+- **What this does not prove** is that the person holds the phone. Somebody could still
+  submit a known member's number and trigger that member's one intro text.
+- **Answers have a maximum length** (`web/src/lib/opt-in-rules.ts`).
 - **Consent is never reset.** Submitting twice leaves the original `opt_in_at`
   standing, because that date is the evidence of when they agreed.
 - **The intro text is sent only to someone who has not had one**, so a repeat
@@ -579,7 +596,7 @@ forgotten. Three groups, with three different answers:
 
 | Group | What it means | What to do |
 |---|---|---|
-| **Waiting for a decision** | The form could not match them to a member | Review below — link, add as new, or reject |
+| **Waiting for a decision** | The form could not match them to a member, or gave a different email, or they had texted STOP | Review below — link, add as new, or reject |
 | **Waiting for their intro text** | They opted in and the club never replied | Send it. One link on the page preselects the audience |
 | **Intro failed — bad number** | A carrier permanently rejected the text | **Not another text.** Email them or phone them and get a working mobile |
 
@@ -634,6 +651,9 @@ Notes on the decisions built in:
   The card says which number will be used before you click, and offers "keep the
   number on file" for when the new one is visibly a typo. The change is recorded on
   the submission until #59's audit trail replaces that.
+- **A different email is used only if you link it**, and the card offers "keep" for
+  when it looks wrong.
+- **Linking does not undo a STOP**, and says so. They need to text START.
 - **A rejection needs a reason.** Six months on, "rejected" with no explanation is
   indistinguishable from a mistake, and the same junk submission gets re-examined
   every time somebody opens the queue.
@@ -926,6 +946,20 @@ USSA numbers). Use `describe.skipIf(!existsSync(…))` and **read the file insid
 it passes here and fails there. Seven pushes failed that way on 2026-11-28 and 29 before
 anyone looked.
 
+### No real people in the code
+
+This repository is public on purpose, so other divisions can use it. **Invent fixtures;
+never trim them from a real file.** Use `example.com` addresses, 555-01xx numbers and
+member numbers from 1900001 up. Nothing from a member export goes in: no contact
+details, member numbers, consent status, birth years or medical notes. That includes
+comments, migrations and one-off SQL; real values go in `supabase/local/`, which git
+ignores. Published results (names and times) are fine.
+
+`web/src/lib/no-personal-data.test.ts` fails on email addresses, phone numbers and
+member numbers it does not know. **It cannot see names or medical notes**, so it is a
+net, not a licence. On 2026-11-29 a real person's details were found in a test fixture
+and removed, along with their history.
+
 ### What is covered
 
 These are the rules that are expensive to get wrong. The list is worth keeping current
@@ -942,7 +976,12 @@ files — and so that what is *not* guaranteed is equally visible.
 | **CSV parsing** | `web/src/lib/asr-csv.test.ts` | Newlines inside quoted fields do not corrupt the row or the ones after it — the trap that has now appeared in two different exports. |
 | **Failed intros** | `web/src/lib/intro-failures.test.ts` | Somebody whose intro was permanently rejected is marked as such, and somebody who has since been introduced successfully is not — however many failures sit behind them. |
 | **Delivery outcomes** | `web/src/lib/delivery.test.ts` | Only `failed` and `undelivered` count as final, so an intro still in flight is never re-sent; and only intro sends can un-introduce somebody, so an ordinary race text bouncing never drops a member out of every audience. |
-| **Opt-in matching** | `web/src/lib/opt-in-review.test.ts` | A submission is matched to a member on mobile, then email, then USSA number — in that order, because a USSA number typed on a public form is the one most likely to be a digit out. A number that failed to normalise is tried again rather than left lost. Nothing matches on a value the submission never gave. |
+| **Opt-in matching** | `web/src/lib/opt-in-review.test.ts` | A submission is matched to a member on mobile, then email, then USSA number — in that order, because a USSA number typed on a public form is the one most likely to be a digit out. A number that failed to normalise is tried again rather than left lost. Nothing matches on a value the submission never gave, and a wildcard such as `%@%` matches nobody. |
+| **What the opt-in form may change** | `web/src/lib/opt-in-rules.test.ts` | It never clears a STOP and never replaces an email. Either one waits for review. |
+| **Email lookups** | `web/src/lib/email-match.test.ts` | Escaped, then compared exactly, so an address is never read as a pattern. |
+| **No real people** | `web/src/lib/no-personal-data.test.ts` | Every tracked text file. Unknown email addresses, phone numbers and member numbers fail. Names cannot be checked. |
+| **Which pages need a sign-in** | `web/src/lib/protected-paths.test.ts` | Every top-level route is either protected or named as public; a new one fails the test until somebody decides. |
+| **Redirects after saving** | `web/src/lib/safe-path.test.ts` | Only a path on this site, including the spellings browsers read as another site. |
 | **Who is waiting** | `web/src/lib/waiting.test.ts` | The three waiting states stay disjoint, and somebody whose intro was permanently rejected is listed as that rather than as "needs an intro text" — they need a phone call, not another send. Longest wait sorts first. Somebody introduced since a failure is not listed at all. |
 | **The opt-in hostname** | `web/src/lib/opt-in-host.test.ts` | Which hosts serve only the form. Only the leftmost label counts, so nothing to the right of the first dot can qualify a hostname. The application's own hosts never match. |
 | **Empty sign-in errors** | `web/src/lib/sign-in-errors.test.ts` | An error message that says nothing is replaced with one that does. A message that already says something is passed through unchanged. |
@@ -997,7 +1036,14 @@ Rarely needed, but this is what it looks like:
 - **Verify the scoring still agrees with history** — `npm run parity`,
   `npm run standings`, `npm run cups` in `results-engine/`. Run these after any change
   to scoring code. They compare against every published FWM result since 2009.
-- **Dependency updates** — occasional. Nothing here changes fast.
+- **Dependency updates** — Dependabot opens one grouped pull request a month. Security
+  fixes come separately, if switched on in the GitHub settings. Run `npm audit` now and
+  then. If `npm audit fix` fails with `Cannot read properties of null (reading
+  'edgesOut')`, that is a bug in npm 10: use `npx npm@11 audit fix`. Build before
+  pushing (`npm run build`), and do not merge one in race week without a reason.
+- **Security headers** — set in `web/next.config.ts`. The content security policy is
+  report-only, so it logs to the browser console and blocks nothing. Pages cannot be
+  put in a frame; embedding the results elsewhere needs an exception there.
 - **Rotating a key** — replace it in the Supabase/Twilio dashboard, update
   `web/.env.local` locally and the environment variables in Vercel.
 

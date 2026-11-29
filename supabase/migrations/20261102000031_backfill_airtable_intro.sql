@@ -1,5 +1,9 @@
 -- Migration 0031 — record an intro text that Airtable sent, so we do not send it twice
 --
+-- PERSONAL DETAILS REMOVED 2026-11-29: this repository is public. The migration ran
+-- with the real ones, which are kept outside version control in supabase/local/. As
+-- it stands here it matches nobody, so re-running it changes nothing.
+--
 -- SENDS NOTHING. This writes a date onto one row. It is here precisely so that a
 -- send which already happened is not repeated.
 --

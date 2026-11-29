@@ -1,5 +1,9 @@
 -- Migration 0032 — bring two Airtable opt-ins into the review queue
 --
+-- PERSONAL DETAILS REMOVED 2026-11-29: this repository is public. The migration ran
+-- with the real ones, which are kept outside version control in supabase/local/. DO
+-- NOT RE-RUN THIS FILE: it would put two placeholder people in the review queue.
+--
 -- SENDS NOTHING. It inserts two rows into `opt_in_submissions` with status
 -- 'pending', which makes them appear at /admin/opt-ins. The intro text goes out when
 -- an officer acts on them there, not when this runs.
@@ -42,8 +46,8 @@
 -- instead — which is the right answer and the reason this goes through the queue
 -- rather than creating people here.
 --
--- Safe to run after migrations 0001-0031, and safe to re-run: the `where not exists`
--- guard keys on phone, so a second run inserts nothing.
+-- With the real numbers a second run inserted nothing: the `where not exists` guard
+-- keys on phone. The placeholders are not on file, so that no longer holds.
 
 insert into opt_in_submissions
   (first_name, last_name, email, phone_raw, phone, consented, status, created_at, note)
