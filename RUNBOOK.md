@@ -912,6 +912,20 @@ every test and failed on Vercel with `Can't resolve './time.js'`. Engine files
 import each other **without an extension** (`from './time'`) for this reason; do
 not add `.js` back.
 
+**After every push, check the GitHub run as well as Vercel**: they test different things,
+and either can fail alone.
+
+```bash
+gh run list --limit 1
+```
+
+GitHub has no `../fwm-results-archive`, so tests that read real race files are skipped
+there (they are not copied into the repository: it is public, and live-timing files carry
+USSA numbers). Use `describe.skipIf(!existsSync(…))` and **read the file inside
+`beforeAll`**. A skipped `describe` still runs its own body, so a read placed directly in
+it passes here and fails there. Seven pushes failed that way on 2026-11-28 and 29 before
+anyone looked.
+
 ### What is covered
 
 These are the rules that are expensive to get wrong. The list is worth keeping current

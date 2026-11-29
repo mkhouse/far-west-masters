@@ -7,7 +7,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { parseLiveTiming } from './parseLiveTiming'
 import { cleanName, parseAgeClass, scorePreliminary, usssaDigits } from './scorePreliminary'
 import { WC_POINTS_SCALE } from './types'
@@ -152,8 +152,15 @@ const BERNARD = fileURLToPath(
 )
 
 describe.skipIf(!existsSync(BERNARD))('Bernard Cup 306870, the cached payload', () => {
-  const race = parseLiveTiming(readFileSync(BERNARD, 'utf8'))
-  const { rows, problems } = scorePreliminary(race, GS, WC_POINTS_SCALE)
+  // In beforeAll, not here: a skipped describe still runs its own body, so reading
+  // the file here fails the whole suite on GitHub, which has no archive.
+  let race: ReturnType<typeof parseLiveTiming>
+  let rows: ReturnType<typeof scorePreliminary>['rows']
+  let problems: string[]
+  beforeAll(() => {
+    race = parseLiveTiming(readFileSync(BERNARD, 'utf8'))
+    ;({ rows, problems } = scorePreliminary(race, GS, WC_POINTS_SCALE))
+  })
 
   it('writes every racer', () => {
     expect(problems).toEqual([])

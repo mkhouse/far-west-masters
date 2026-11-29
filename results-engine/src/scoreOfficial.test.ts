@@ -6,7 +6,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { parseAceResults } from './parseAce'
 import { parseLiveTiming } from './parseLiveTiming'
 import { comparePreliminary } from './comparePreliminary'
@@ -170,8 +170,13 @@ const BERNARD_ACE = archive('2026/20260307-Palisades-GS-BernardCup-1of2-ByClass.
 const BERNARD_LT = archive('_live-timing-races/race_306870.txt')
 
 describe.skipIf(!existsSync(BERNARD_ACE) || !existsSync(BERNARD_LT))('Bernard Cup 2026, real files', () => {
-  const official = parseAceResults(readFileSync(BERNARD_ACE, 'latin1'))
-  const scored = scoreOfficial(official, GS, WC_POINTS_SCALE)
+  // In beforeAll for the reason given in scorePreliminary.test.ts.
+  let official: ReturnType<typeof parseAceResults>
+  let scored: ReturnType<typeof scoreOfficial>
+  beforeAll(() => {
+    official = parseAceResults(readFileSync(BERNARD_ACE, 'latin1'))
+    scored = scoreOfficial(official, GS, WC_POINTS_SCALE)
+  })
 
   it('scores every racer, every point agreeing with ACE', () => {
     expect(scored.problems).toEqual([])
