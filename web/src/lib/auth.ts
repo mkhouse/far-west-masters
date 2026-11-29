@@ -39,9 +39,8 @@ export interface AppUser {
 /**
  * The signed-in officer, or null if not signed in or not authorized.
  *
- * Note the deliberate asymmetry: a valid Supabase login is not enough. Anyone
- * can request a magic link, so access requires a matching row in `app_users`,
- * which only an admin can create. Signing in is not the same as being let in.
+ * Note the deliberate asymmetry: a valid Supabase login is not enough. Access
+ * requires a matching row in `app_users`, which only an admin's decision creates. Signing in is not the same as being let in.
  *
  * Rows are created by claiming an invitation an admin recorded — see claimInvitation
  * below — and changed or removed at /admin/officers. The grant is read on every request,

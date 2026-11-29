@@ -45,8 +45,9 @@ export async function requestMagicLink(formData: FormData) {
       // Where the officer was headed is not worth that. The app has one destination
       // after sign-in; the callback sends them to /messages.
       emailRedirectTo: `${siteUrl}/auth/callback`,
-      // Officers are invited by an admin, so there is no self-service signup.
-      shouldCreateUser: true,
+      // Inviting somebody makes their account (lib/officers.ts), so signing in never
+      // should. An address with no account is refused, and shown the same page.
+      shouldCreateUser: false,
     },
   })
 

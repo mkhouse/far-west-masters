@@ -80,13 +80,13 @@ give access directly to somebody who already has an account.
 
 #### Turning off public sign-up
 
-**Not done yet, as of 29 November 2026.** Nothing needs it on once 0038 and the officers
-page are live. Until it is off, anyone can create a sign-in account, though not one with
-access. In this order:
+In this order:
 
-1. Deploy the officers page. Every officer signs out and in again.
+1. Deploy the officers page. Done 29 November 2026. One officer had signed in again by
+   then; the other three had not, and Melissa chose to go on.
 2. Set `shouldCreateUser: false` in `web/src/app/sign-in/actions.ts` and deploy. Every
-   officer signs out and in again.
+   officer signs out and in again. The sign-in form then makes no accounts, but Supabase
+   itself still would until step 3.
 3. Turn off **Allow new users to sign up** at
    https://supabase.com/dashboard/project/onudczzsjwqbclatpxep/auth/providers. Leave the
    Email provider **on**: sign-in links use it. Every officer signs in once more.

@@ -4,8 +4,9 @@
  * Magic link only — no passwords to manage, reset, or leak for a handful of
  * volunteer officers.
  *
- * Worth understanding: requesting a link is not the same as being granted access.
- * Anyone can enter an email here and receive one. Access requires a matching row in
+ * Worth understanding: requesting a link is not the same as being granted access. Only
+ * an address with an account is sent one, and the page looks the same either way. Access
+ * also requires a matching row in
  * `app_users`, which only an admin can create — so a stranger who signs in
  * successfully still sees nothing. See lib/auth.ts.
  */

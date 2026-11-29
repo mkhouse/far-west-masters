@@ -78,8 +78,8 @@ the consent fields need.
 | `auth/callback/route.ts` | Exchanges the magic-link code for a session |
 | `sign-out/route.ts` | POST only, so nothing else can sign an officer out on their behalf |
 
-Signing in and being let in are separate. Anyone can request a link; access needs a
-row in `app_users`. An admin invites an address at `admin/officers/`, and the app turns
+Signing in and being let in are separate. Only an address with an account is sent a
+link, and access also needs a row in `app_users`. An admin invites an address at `admin/officers/`, and the app turns
 that into access on first sign-in. Roles and removal are there too.
 
 ## Webhooks
