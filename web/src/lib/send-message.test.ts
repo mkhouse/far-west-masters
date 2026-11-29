@@ -5,8 +5,8 @@ import { deliver, SendRefused, type OutgoingMessage } from './send-message'
 const log: Array<[string, string, unknown?]> = []
 const sendMany = vi.hoisted(() => vi.fn())
 let entries: unknown[]
-let recent: unknown
-let eqs: unknown[][]
+/** What record_message answers. */
+let answer: { data: unknown; error: { message: string } | null }
 /** The officer found, if any. */
 let contact: { phone: string } | null
 let peopleFilters: unknown[][]
@@ -14,22 +14,24 @@ let peopleFilters: unknown[][]
 vi.mock('./sms/twilio', () => ({ sendMany, twilioConfig: () => ({ config: {} }) }))
 vi.mock('./supabase/admin', () => ({
   supabaseAdmin: () => ({
+    rpc: async (name: string, { p_message, p_window_minutes }: Record<string, unknown>) => {
+      log.push([name, `${p_window_minutes}`, p_message])
+      return answer
+    },
     from: (table: string) => {
       const rows =
         table === 'race_entries' ? entries
         : table === 'races' ? [{ id: 'r1', name: 'Race', date: '2026-12-05' }]
         : []
-      let inserted = false
       const chain: Record<string, unknown> = {
-        insert: (v: unknown) => ((inserted = true), log.push([table, 'insert', v]), chain),
+        insert: (v: unknown) => (log.push([table, 'insert', v]), chain),
         update: (v: unknown) => (log.push([table, 'update', v]), chain),
         eq: (...a: unknown[]) => (
-          table === 'messages' && eqs.push(a), table === 'people' && peopleFilters.push(a), chain
+          table === 'people' && peopleFilters.push(a), chain
         ),
         maybeSingle: async () => ({
-          data: table === 'messages' ? recent : table === 'people' ? contact : null,
+          data: table === 'people' ? contact : null,
         }),
-        single: async () => ({ data: inserted ? { id: 'm1' } : null, error: null }),
         then: (f: (v: unknown) => unknown) => Promise.resolve({ data: rows, error: null }).then(f),
       }
       for (const k of ['select', 'is', 'in', 'not', 'gte', 'limit', 'order']) chain[k] = () => chain
@@ -51,10 +53,9 @@ const message = (over: Partial<OutgoingMessage> = {}): OutgoingMessage => ({
 
 beforeEach(() => {
   log.length = 0
-  eqs = []
   contact = null
   peopleFilters = []
-  recent = null
+  answer = { data: { id: 'm1', duplicate: false }, error: null }
   entries = [entry('1'), entry('2'), entry('1')]
   sendMany.mockReset().mockImplementation(async (_, to: Array<{ personId: string; phone: string }>) => {
     log.push(['twilio', 'send'])
@@ -66,7 +67,7 @@ describe('deliver', () => {
   it('records the message, then sends, then records each recipient against it', async () => {
     expect(await deliver(me, message())).toEqual({ messageId: 'm1', sent: 2, failed: 0 })
     expect(log.map(([t, a]) => `${t} ${a}`)).toEqual([
-      'messages insert', 'twilio send', 'message_recipients insert', 'messages update',
+      'record_message 10', 'twilio send', 'message_recipients insert', 'messages update',
     ])
     expect(log[0][2]).toMatchObject({
       body: 'Start delayed', audience_kind: 'race', audience: { race_ids: 'r1' },
@@ -108,11 +109,19 @@ describe('deliver', () => {
     expect(log).toEqual([])
   })
 
-  it('refuses the same words to the same races, and looks for exactly those', async () => {
-    recent = { id: 'earlier' }
-    await expect(deliver(me, message())).rejects.toThrow('already sent')
-    expect(eqs).toContainEqual(['audience->>race_ids', 'r1'])
-    expect(log).toEqual([])
+  it('sends nothing when the database says it was just sent', async () => {
+    answer = { data: { id: 'earlier', duplicate: true }, error: null }
+    await expect(deliver(me, message())).rejects.toThrow('/messages/earlier')
+    expect(log.map(([t]) => t)).toEqual(['record_message'])
+  })
+
+  it.each([
+    ['fails', { data: null, error: { message: 'no' } }],
+    ['answers nothing', { data: null, error: null }],
+  ])('sends nothing when recording %s', async (_, a) => {
+    answer = a
+    await expect(deliver(me, message())).rejects.toThrow('Could not record')
+    expect(log.map(([t]) => t)).toEqual(['record_message'])
   })
 
   it('counts what Twilio refused', async () => {

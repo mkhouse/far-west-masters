@@ -10,7 +10,7 @@ import 'server-only'
  *   1. the caller has authorised the sender
  *   2. re-resolve the audience
  *   3. re-check length and emoji limits
- *   4. record the message BEFORE sending anything
+ *   4. record the message BEFORE sending anything, unless it was just sent
  *   5. send, recording each result
  *
  * Step 2 is the important one. The recipient list is never taken from the browser: a
@@ -54,6 +54,9 @@ export interface OutgoingMessage {
   replyNotice: string | null
   replyPersonId: string | null
 }
+
+/** How long the same words to the same audience are taken for an accident. */
+const DUPLICATE_WINDOW_MINUTES = 10
 
 /** Consent-relevant columns, matching the audience module. */
 const GATE = 'id, phone, opted_out_at, sms_never, opt_in_at, intro_sent_at'
@@ -301,67 +304,10 @@ export async function deliver(
     }
   }
 
-  // --- duplicate guard ---
-  //
-  // The button cannot be clicked twice, but a browser can still resubmit: a
-  // refresh, a back-button, a flaky connection retried, or two officers acting on
-  // the same request minutes apart. Any of those sends the whole audience a second
-  // copy, and a text cannot be unsent.
-  //
-  // So: refuse an identical message to the same audience from the same officer
-  // inside a short window. Deliberately narrow — a genuinely intended repeat is
-  // rare, and waiting a few minutes is a far smaller cost than texting ninety
-  // people twice.
-  const DUPLICATE_WINDOW_MINUTES = 10
-  const since = new Date(Date.now() - DUPLICATE_WINDOW_MINUTES * 60_000).toISOString()
-
-  // Matched on the specific audience, not just its kind — the same words sent to
-  // two different groups is a normal thing to do, and must not be mistaken for a
-  // double-click.
-  let duplicateQuery = db
-    .from('messages')
-    .select('id, created_at')
-    .eq('created_by', appUser.userId)
-    .eq('body', body)
-    .eq('audience_kind', kind)
-    .gte('created_at', since)
-
-  duplicateQuery = groupId
-    ? duplicateQuery.eq('group_id', groupId)
-    : duplicateQuery.is('group_id', null)
-
-  duplicateQuery = series
-    ? duplicateQuery.eq('series', series)
-    : duplicateQuery.is('series', null)
-
-  // The recipients, races or filter: see audienceRecord. First needed one-to-one.
-  //
-  // Without this the guard breaks the workflow it is supposed to protect. Group and
-  // series are both null for a person send, so an identical body would match ANY
-  // recent one-to-one message — and working through five new members with the same
-  // template is the ordinary use of this feature, not a double-click.
-  //
-  // It is not enough that the body usually differs. Two of the eight templates carry
-  // no {first name} at all — the event waiver is the same words for everybody — so
-  // those would collide every time.
-  //
-  // The person is read from `audience`, the jsonb column that already carries the
-  // filter spec for a filtered send, rather than a new column.
+  // What defined the audience beyond its kind: the races, the people, or the filter. The
+  // log can say exactly who was messaged, and the duplicate check below can tell two
+  // audiences of one kind apart. See audienceRecord.
   const record = audienceRecord(kind, { filter, personIds, raceIds })
-  for (const [key, value] of Object.entries(record ?? {})) {
-    duplicateQuery = duplicateQuery.eq(`audience->>${key}`, value)
-  }
-
-  const { data: recent } = await duplicateQuery.limit(1).maybeSingle()
-
-  if (recent) {
-    const id = (recent as { id: string }).id
-    fail(
-      `That exact message was already sent to this audience in the last ` +
-        `${DUPLICATE_WINDOW_MINUTES} minutes. If you meant to send it again, wait ` +
-        `a few minutes or change the wording. Open /messages/${id} to see what went out.`
-    )
-  }
 
   const audience = await resolveAudience(kind, {
     series,
@@ -389,9 +335,21 @@ export async function deliver(
   // Record the message before sending. If the process dies mid-send, the record
   // exists and the per-recipient rows show how far it got — far better than
   // messages having gone out with nothing to show for them.
-  const { data: message, error: msgError } = await db
-    .from('messages')
-    .insert({
+  //
+  // --- duplicate guard ---
+  //
+  // The button cannot be clicked twice, but a browser can still resubmit: a refresh, a
+  // back-button, a flaky connection retried. Any of those sends the whole audience a
+  // second copy, and a text cannot be unsent. So an identical message to the same
+  // audience from the same officer is refused for a few minutes.
+  //
+  // In the database, in the same step as the recording: two requests arriving together
+  // could both look before either had recorded. See migration 0042.
+  //
+  // The audience is compared as well as its kind. The same template to five new members
+  // in turn, or the same words to Saturday's racers and then Sunday's, is ordinary use.
+  const { data: recorded, error: msgError } = await db.rpc('record_message', {
+    p_message: {
       body,
       category,
       purpose,
@@ -399,12 +357,6 @@ export async function deliver(
       audience_label: audience.label,
       group_id: groupId ?? null,
       series: series ?? null,
-      // The filter spec, so the log can say exactly which slice was messaged and
-      // the same set could be rebuilt later. `audience` is the jsonb column that
-      // has been unused since the initial schema; this is what it was for.
-      // What defined this audience beyond its kind: the filter spec for a filtered
-      // send, the recipient for a one-to-one one. Both make the log able to say
-      // exactly who was messaged and why, months later.
       audience: record,
       bypassed_consent_gate: incompleteConsent,
       replies_monitored: repliesMonitored,
@@ -415,13 +367,22 @@ export async function deliver(
       segments: verdict.info.segments,
       created_by: appUser.userId,
       sent_by: sentBy,
-    })
-    .select('id')
-    .single()
+    },
+    p_window_minutes: DUPLICATE_WINDOW_MINUTES,
+  })
 
+  const message = recorded as { id: string; duplicate: boolean } | null
   if (msgError || !message) fail(`Could not record the message: ${msgError?.message}`)
 
-  const messageId = (message as { id: string }).id
+  const messageId = message.id
+  if (message.duplicate) {
+    fail(
+      `That exact message was already sent to this audience in the last ` +
+        `${DUPLICATE_WINDOW_MINUTES} minutes. If you meant to send it again, wait ` +
+        `a few minutes or change the wording. Open /messages/${messageId} to see what went out.`
+    )
+  }
+
   const text = composeBody(body, additions)
 
   // Ask Twilio to report delivery state back. Without this a send is only ever

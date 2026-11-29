@@ -354,6 +354,75 @@ describe.skipIf(!URL_)('officer access, in Postgres', () => {
     })
   })
 
+  // Not about officers: here because this file has the database.
+  describe('the same message twice (migration 0042)', () => {
+    const base = {
+      body: 'Start delayed', category: 'race', purpose: 'Race day text', audience_kind: 'race',
+      audience_label: 'Race', group_id: null, series: null, audience: { race_ids: 'r1' },
+      bypassed_consent_gate: false, replies_monitored: false, reply_notice: 'No replies',
+      reply_forward_to: null, reply_forward_person_id: null, status: 'sending', segments: 1, sent_by: 'Ada L',
+    }
+    const record = async (over: object = {}, client = db) =>
+      (
+        await asApp(client, 'select record_message($1, 10) as r', [JSON.stringify({ ...base, created_by: ada, ...over })])
+      ).rows[0].r as { id: string; duplicate: boolean }
+    const count = async () => Number((await db.query('select count(*) from messages')).rows[0].count)
+
+    it('records everything it is given', async () => {
+      const { id, duplicate } = await record()
+      expect(duplicate).toBe(false)
+      const { rows } = await db.query('select * from messages where id = $1', [id])
+      expect(rows[0]).toMatchObject({ ...base, created_by: ada })
+    })
+
+    it('refuses a second, and names the first', async () => {
+      const first = await record()
+      expect(await record()).toEqual({ id: first.id, duplicate: true })
+      expect(await count()).toBe(1)
+    })
+
+    it('waits for one being recorded at the same moment', async () => {
+      await db.query('begin')
+      const first = await record()
+      let done = false
+      const second = record({}, other).finally(() => (done = true))
+      await new Promise((r) => setTimeout(r, 200))
+      expect(done).toBe(false)
+      await db.query('commit')
+      expect(await second).toEqual({ id: first.id, duplicate: true })
+      expect(await count()).toBe(1)
+    })
+
+    it.each([
+      ['other races', { audience: { race_ids: 'r2' } }],
+      ['no particular audience', { audience: null }],
+      ['another kind', { audience_kind: 'all_eligible' }],
+      ['a series', { series: 'Opener' }],
+      ['other words', { body: 'Start at 10' }],
+    ])('allows %s', async (_, over) => {
+      await record()
+      expect((await record(over)).duplicate).toBe(false)
+    })
+
+    it('treats no audience as the same audience', async () => {
+      await record({ audience: null, audience_kind: 'all_eligible' })
+      expect((await record({ audience: null, audience_kind: 'all_eligible' })).duplicate).toBe(true)
+    })
+
+    it('allows another sender, and the same one later', async () => {
+      await record()
+      expect((await record({ created_by: grace })).duplicate).toBe(false)
+      await db.query("update messages set created_at = now() - interval '11 minutes'")
+      expect((await record()).duplicate).toBe(false)
+    })
+
+    it('is the app’s alone', async () => {
+      const { rows } = await db.query(
+        "select has_function_privilege('anon', 'record_message(jsonb, int)', 'execute') as a, has_function_privilege('authenticated', 'record_message(jsonb, int)', 'execute') as b")
+      expect(rows).toEqual([{ a: false, b: false }])
+    })
+  })
+
   describe('the record', () => {
     it('says who did what to whom, and outlives the account', async () => {
       const guest = await account('guest@example.com')

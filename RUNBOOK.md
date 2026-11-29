@@ -478,7 +478,8 @@ send is running, and the message page will show every recipient when it finishes
 Sending the same words to the same audience twice within ten minutes is refused,
 on the assumption it was an accident. The same words to Saturday's racers and then to
 Sunday's is two audiences, and is allowed. If you genuinely mean to repeat a message,
-wait, or change the wording.
+wait, or change the wording. The database decides, as it records the message (migration
+0042), so two requests at the same moment cannot both get through.
 
 When a send is refused, the reason is at the top of Compose, which reloads empty.
 
@@ -1173,9 +1174,10 @@ Rarely needed, but this is what it looks like:
   then. If `npm audit fix` fails with `Cannot read properties of null (reading
   'edgesOut')`, that is a bug in npm 10: use `npx npm@11 audit fix`. Build before
   pushing (`npm run build`), and do not merge one in race week without a reason.
-- **Security headers** — set in `web/next.config.ts`. The content security policy is
-  report-only, so it logs to the browser console and blocks nothing. Pages cannot be
-  put in a frame; embedding the results elsewhere needs an exception there.
+- **Security headers** — set in `web/next.config.ts`. The content security policy blocks
+  anything loaded from another site, in production; in development it only logs. If a page
+  breaks after a change, look in the browser console for "Content Security Policy". Pages
+  cannot be put in a frame; embedding the results elsewhere needs an exception there.
 - **Sign-in cookies** — scripts on the page cannot read them, and they last 30 days from
   last use (`web/src/lib/session-cookie.ts`). An officer who has not opened the app for a
   month asks for a new link. Worth doing before a race weekend, not at the start.

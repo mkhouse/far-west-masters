@@ -1,12 +1,12 @@
 import type { NextConfig } from "next";
 
-// Report-only: a browser logs what this would block and blocks nothing, so it cannot
-// break a race-day send. To enforce it, check the console is quiet on the compose and
-// import screens first, then move it into Content-Security-Policy below.
-const reportOnlyPolicy = [
+// Everything comes from this site: there is nothing else to load. Enforced in production.
+// Development only logs, because its tools need things production does not.
+const production = process.env.NODE_ENV === "production";
+const policy = [
   "default-src 'self'",
   // Next puts its own scripts inline. Development also needs eval.
-  `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
+  `script-src 'self' 'unsafe-inline'${production ? "" : " 'unsafe-eval'"}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self'",
@@ -20,9 +20,12 @@ const securityHeaders = [
   // Nobody may put these pages in a frame: a hidden frame can trick an officer into
   // pressing Send. Nothing embeds them today; an embed of the results on
   // farwestmasters.org would need an exception here.
-  { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+  {
+    key: "Content-Security-Policy",
+    value: `frame-ancestors 'none'${production ? `; ${policy}` : ""}`,
+  },
   { key: "X-Frame-Options", value: "DENY" },
-  { key: "Content-Security-Policy-Report-Only", value: reportOnlyPolicy },
+  ...(production ? [] : [{ key: "Content-Security-Policy-Report-Only", value: policy }]),
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
