@@ -37,7 +37,7 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
       // with nothing to distinguish them.
       aria-label={`Copy ${label} ${value}`}
       title={copied ? 'Copied' : `Copy ${label}`}
-      className="ml-1.5 inline-flex align-middle text-neutral-400 transition-colors hover:text-fwm-navy"
+      className="ml-1.5 inline-flex shrink-0 align-middle text-neutral-400 transition-colors hover:text-fwm-navy"
     >
       {copied ? (
         <svg className="h-4 w-4 text-fwm-navy" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">

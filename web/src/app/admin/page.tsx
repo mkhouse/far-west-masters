@@ -14,132 +14,7 @@ import Link from 'next/link'
 import { requireAppUser } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { countWaiting } from '@/lib/waiting'
-
-/**
- * What is on this page, grouped.
- *
- * A flat list of seven reached the point where finding anything meant reading all
- * of it. The groups are by subject — members, messaging, racing, accounts — because
- * that is how somebody arrives: they want to do a thing to a member, or to a
- * message, and the question is which screen that lives on.
- *
- * `built: false` items are listed inside their own group rather than in a separate
- * pile at the bottom. The point of naming them at all is to show the real shape of
- * each area, and an area is easier to understand when its gaps sit next to what
- * exists.
- */
-interface Item {
-  title: string
-  description: string
-  /** Absent on anything not built yet. */
-  href?: string
-  /** A short state label, shown to the right of the title. */
-  chip?: string
-}
-
-interface Group {
-  title: string
-  items: Item[]
-}
-
-/**
- * DESCRIPTIONS ARE ONE LINE EACH, deliberately.
- *
- * They used to be two or three sentences carrying the reasoning behind each screen
- * — why membership is a lookup, why season setup refuses to guess. That reasoning
- * is worth keeping, but not worth re-reading on every visit: after the first time,
- * it is a wall between an officer and the link they came for. It now lives in the
- * comments of the screens themselves and in RUNBOOK.md, where somebody who actually
- * wants it will be.
- *
- * What stays is enough to tell two neighbouring cards apart. That is the whole job
- * of this text, and it fits in a line.
- */
-const GROUPS: Group[] = [
-  {
-    title: 'Members',
-    items: [
-      {
-        href: '/members',
-        title: 'Members',
-        description:
-          'Look anyone up, and see everything the club has sent them.',
-      },
-      {
-        href: '/admin/membership',
-        title: 'Membership import',
-        description:
-          'Bring the season\u2019s membership across from AdminSkiRacing.',
-      },
-    ],
-  },
-  {
-    title: 'Messaging',
-    items: [
-      {
-        href: '/admin/templates',
-        title: 'Message templates',
-        description: 'Wording the club reuses, with the blanks filled in on send.',
-      },
-      {
-        href: '/admin/groups',
-        title: 'Messaging groups',
-        description: 'Named audiences for the compose screen.',
-      },
-    ],
-  },
-  {
-    title: 'Racing',
-    items: [
-      {
-        href: '/admin/schedule',
-        title: 'Race schedule',
-        description:
-          'Import the season\u2019s races. Nothing is written until you apply.',
-      },
-      {
-        href: '/admin/entries',
-        title: 'Race entries',
-        description: 'Who entered, so a text can go to just them.',
-      },
-      {
-        href: '/admin/season',
-        title: 'Season setup',
-        description: 'Scoring rules. Nothing scores until they are set.',
-      },
-      {
-        href: '/admin/live-timing',
-        title: 'Live-timing ids',
-        description: 'Looked up from the date and venue. You confirm.',
-      },
-      {
-        href: '/admin/results',
-        title: 'Results',
-        description: 'Preliminary from live-timing, official from ACE. Preview first; nothing is saved until you import.',
-      },
-      {
-        href: '/admin/standings',
-        title: 'Standings',
-        description: 'Best-N totals, recalculated after every import. Provisional until ACE’s files are in.',
-      },
-    ],
-  },
-  {
-    title: 'Accounts',
-    items: [
-      {
-        href: '/account',
-        title: 'Your account',
-        description: 'The contact number templates hand to members.',
-      },
-      {
-        href: '/admin/officers',
-        title: 'Officer accounts',
-        description: 'Who can use this app: invite, change a role, remove.',
-      },
-    ],
-  },
-]
+import { cardsFor, type Item } from './cards'
 
 /** Lifted out of the groups: the only entry that is a task rather than a place. */
 const NEEDS_ACTION: Item = {
@@ -150,16 +25,13 @@ const NEEDS_ACTION: Item = {
 }
 
 export default async function AdminPage() {
-  // Any signed-in officer, then the role is checked below. Asking for 'admin' here
-  // would throw, and an unhandled error is a poor way to tell a colleague they need
-  // to ask somebody — particularly now the nav badge invites them to click.
+  // Any signed-in officer. What is listed depends on the role; each page still checks.
   const appUser = await requireAppUser()
+  const isAdmin = appUser.role === 'admin'
 
-  if (appUser.role !== 'admin') {
-    // The opt-in queue itself only needs a signed-in officer, so a processor who
-    // followed the badge can still do the work it was pointing at. Say that, and
-    // name who can grant more — "access denied" leaves somebody with nothing to do
-    // next but guess.
+  // Who a processor asks for more. Names only where the grant is linked to a member.
+  let adminNames: string[] = []
+  if (!isAdmin) {
     const { data: admins } = await supabaseAdmin()
       .from('app_users')
       .select('user_id, people(first_name, last_name)')
@@ -169,31 +41,10 @@ export default async function AdminPage() {
     // the same shape handling as in lib/audiences.ts.
     type Joined = { people: { first_name: string; last_name: string } | Array<{ first_name: string; last_name: string }> | null }
 
-    const names = ((admins ?? []) as unknown as Joined[])
+    adminNames = ((admins ?? []) as unknown as Joined[])
       .map(({ people }) => (Array.isArray(people) ? people[0] : people))
       .filter(Boolean)
       .map((p) => `${p!.first_name} ${p!.last_name}`)
-
-    return (
-      <main className="mx-auto max-w-2xl px-6 py-12">
-        <h1 className="text-xl font-semibold">Admin</h1>
-        <p className="mt-3 text-sm text-neutral-600">
-          These settings are limited to admins, and your account is a processor.
-          {names.length > 0
-            ? ` Ask ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`} if you need access.`
-            : ' Ask whoever set up your account if you need access.'}
-        </p>
-
-        <p className="mt-6 text-sm">
-          <Link href="/admin/opt-ins" className="text-fwm-navy underline">
-            Opt-ins needing action
-          </Link>{' '}
-          <span className="text-neutral-600">
-            is open to every officer, so you can still work through those.
-          </span>
-        </p>
-      </main>
-    )
   }
 
   // The count is the whole point of surfacing this here: a queue nobody is told
@@ -205,10 +56,11 @@ export default async function AdminPage() {
   // the same thing on screen at once.
   const waitingCount = await countWaiting()
 
+  const cards = cardsFor(appUser.role)
   const groups =
     waitingCount > 0
-      ? GROUPS
-      : GROUPS.map((g) =>
+      ? cards
+      : cards.map((g) =>
           g.title === 'Members'
             ? {
                 ...g,
@@ -239,6 +91,15 @@ export default async function AdminPage() {
         Signed in as {appUser.name ? `${appUser.name} · ` : ''}
         {appUser.email}
       </p>
+      {!isAdmin && (
+        <p className="mt-3 text-sm text-neutral-600">
+          Your account is a processor. The schedule, messaging groups and officer accounts
+          are for admins.
+          {adminNames.length > 0
+            ? ` Ask ${adminNames.length === 1 ? adminNames[0] : `${adminNames.slice(0, -1).join(', ')} or ${adminNames[adminNames.length - 1]}`} if you need them.`
+            : ' Ask whoever set up your account if you need them.'}
+        </p>
+      )}
 
       {/* --- anything waiting, first and on its own ---
           Only rendered when somebody is actually waiting. A permanent entry here
@@ -326,53 +187,55 @@ export default async function AdminPage() {
       {/* LAST, AND QUIET ON PURPOSE. Not a feature — a way to look at a screen
           whose whole point is appearing only at the right moment, which makes
           it the one screen nobody can check before they need it. */}
-      <section className="mt-12 border-t border-neutral-200 pt-6 dark:border-neutral-800">
-        <h2 className="text-sm font-medium text-neutral-600">
-          Previewing the Quick compose block
-        </h2>
-        <p className="mt-2 text-sm text-neutral-600">
-          Quick compose appears on{' '}
-          <Link href="/messages" className="underline">
-            Messages
-          </Link>{' '}
-          only from the Monday of a race week, and disappears once the weekend is
-          over. To see it on any other day, add a date:
-        </p>
-        <p className="mt-2 text-sm">
-          <code className="rounded bg-neutral-100 px-1.5 py-0.5 dark:bg-neutral-900">
-            /messages?preview=YYYY-MM-DD
-          </code>
-        </p>
-        <ul className="mt-2 space-y-1 text-sm text-neutral-600">
-          <li>
-            <Link href="/messages?preview=2026-11-30" className="text-fwm-navy underline">
-              preview=2026-11-30
+      {isAdmin && (
+        <section className="mt-12 border-t border-neutral-200 pt-6 dark:border-neutral-800">
+          <h2 className="text-sm font-medium text-neutral-600">
+            Previewing the Quick compose block
+          </h2>
+          <p className="mt-2 text-sm text-neutral-600">
+            Quick compose appears on{' '}
+            <Link href="/messages" className="underline">
+              Messages
             </Link>{' '}
-            &mdash; the Monday before Mammoth, the first day it shows
-          </li>
-          <li>
-            <Link href="/messages?preview=2026-12-05" className="text-fwm-navy underline">
-              preview=2026-12-05
-            </Link>{' '}
-            &mdash; race day itself, when it reads &ldquo;Racing today&rdquo;
-          </li>
-          <li>
-            <Link href="/messages?preview=2026-11-29" className="text-fwm-navy underline">
-              preview=2026-11-29
-            </Link>{' '}
-            &mdash; the day before that, when nothing should appear
-          </li>
-        </ul>
-        {/* The hazard, said where the links are rather than only on the page
-            they lead to: the audience a preview builds is a real one. */}
-        <p className="mt-3 text-sm text-neutral-600">
-          It moves the clock for that block only, and is marked on screen while it
-          is in effect. <strong>The buttons still text real people</strong> — the
-          audience a preview builds is a genuine one, so a message composed from a
-          March preview would reach the people entered in those races. A date that
-          is not a real <code>YYYY-MM-DD</code> is ignored.
-        </p>
-      </section>
+            only from the Monday of a race week, and disappears once the weekend is
+            over. To see it on any other day, add a date:
+          </p>
+          <p className="mt-2 text-sm">
+            <code className="rounded bg-neutral-100 px-1.5 py-0.5 dark:bg-neutral-900">
+              /messages?preview=YYYY-MM-DD
+            </code>
+          </p>
+          <ul className="mt-2 space-y-1 text-sm text-neutral-600">
+            <li>
+              <Link href="/messages?preview=2026-11-30" className="text-fwm-navy underline">
+                preview=2026-11-30
+              </Link>{' '}
+              &mdash; the Monday before Mammoth, the first day it shows
+            </li>
+            <li>
+              <Link href="/messages?preview=2026-12-05" className="text-fwm-navy underline">
+                preview=2026-12-05
+              </Link>{' '}
+              &mdash; race day itself, when it reads &ldquo;Racing today&rdquo;
+            </li>
+            <li>
+              <Link href="/messages?preview=2026-11-29" className="text-fwm-navy underline">
+                preview=2026-11-29
+              </Link>{' '}
+              &mdash; the day before that, when nothing should appear
+            </li>
+          </ul>
+          {/* The hazard, said where the links are rather than only on the page
+              they lead to: the audience a preview builds is a real one. */}
+          <p className="mt-3 text-sm text-neutral-600">
+            It moves the clock for that block only, and is marked on screen while it
+            is in effect. <strong>The buttons still text real people</strong> — the
+            audience a preview builds is a genuine one, so a message composed from a
+            March preview would reach the people entered in those races. A date that
+            is not a real <code>YYYY-MM-DD</code> is ignored.
+          </p>
+        </section>
+      )}
     </main>
   )
 }

@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { formatPhone } from './format'
+import { formatDay, formatPhone, formatUsDate } from './format'
 
 describe('formatPhone', () => {
   it('makes an E.164 number readable', () => {
@@ -23,5 +23,15 @@ describe('formatPhone', () => {
   it('passes through anything that does not fit the pattern', () => {
     expect(formatPhone('+442079460958')).toBe('+442079460958')
     expect(formatPhone('5305551234')).toBe('5305551234')
+  })
+})
+
+describe('dates', () => {
+  it.each([
+    ['2026-12-05', '12/05/2026', '5 Dec 2026'],
+    ['2025-03-09', '03/09/2025', '9 Mar 2025'],
+  ])('%s', (iso, us, day) => {
+    expect(formatUsDate(iso)).toBe(us)
+    expect(formatDay(iso)).toBe(day)
   })
 })

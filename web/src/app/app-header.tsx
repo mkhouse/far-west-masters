@@ -14,6 +14,8 @@ import { getAppUser } from '@/lib/auth'
 import { getUser } from '@/lib/supabase/server'
 import { countWaiting } from '@/lib/waiting'
 import { NavLinks } from './nav-links'
+import { SubmitLink } from './submit-button'
+import { stopViewing } from './view-as-actions'
 
 export async function AppHeader() {
   const user = await getUser()
@@ -44,6 +46,23 @@ export async function AppHeader() {
     // White, not the page grey: the bar needs to read as a fixed frame around the
     // content rather than as part of it.
     <header className="border-b border-neutral-200 bg-surface dark:border-neutral-800">
+      {/* Amber: something is waiting for them, which is to leave it. */}
+      {appUser?.viewingAs && (
+        <div className="border-l-[3px] border-fwm-amber bg-fwm-amber/10">
+          <form
+            action={stopViewing}
+            className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-1 px-6 py-2 text-sm"
+          >
+            <span>
+              <strong className="text-fwm-amber-text">Viewing as a processor.</strong> Texts are
+              not sent. Anything else you change is real.
+            </span>
+            <SubmitLink pending="Leaving…" className="font-medium text-fwm-navy underline">
+              Exit
+            </SubmitLink>
+          </form>
+        </div>
+      )}
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3">
         <NavLinks badges={{ '/admin': waitingCount }} />
 

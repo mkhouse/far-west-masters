@@ -111,9 +111,12 @@ export function InviteForm({ action }: { action: Action }) {
       <label className="block">
         <span className="text-sm font-medium">Role</span>
         <select name="role" defaultValue="processor" className={FIELD}>
-          <option value="processor">Processor: results, members and messages</option>
-          <option value="admin">Admin: all of that, the schedule, and who has access</option>
+          <option value="processor">Processor</option>
+          <option value="admin">Admin</option>
         </select>
+        <span className="mt-1 block text-sm text-neutral-600">
+          What each can do is under Account types, below.
+        </span>
       </label>
       <label className="block">
         <span className="text-sm font-medium">Why they need access</span>

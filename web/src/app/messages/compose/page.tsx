@@ -58,6 +58,8 @@ export default async function ComposePage({
     missing?: string
     q?: string
     weekend?: string
+    /** Why the last send was refused. Until 2026-11-29 nothing showed it. */
+    error?: string
   }>
 }) {
   const params = await searchParams
@@ -271,6 +273,15 @@ export default async function ComposePage({
         Signed in as {appUser.name ? `${appUser.name} · ` : ''}
             {appUser.email} ({appUser.role})
       </p>
+
+      {params.error && (
+        <p
+          className="mt-6 rounded-lg border border-fwm-burgundy/40 bg-fwm-burgundy/5 p-3 text-sm text-fwm-burgundy"
+          role="alert"
+        >
+          {params.error}
+        </p>
+      )}
 
       <div className="mt-8">
         <ComposeForm

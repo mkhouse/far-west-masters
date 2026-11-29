@@ -12,17 +12,22 @@
 // and contain no member contact information.
 import 'server-only'
 
+import { cookies } from 'next/headers'
 import { getUser } from './supabase/server'
 import { supabaseAdmin } from './supabase/admin'
 import { escapeLike, exactEmail } from './email-match'
 import { inviteExpired } from './invitations'
+import { VIEW_AS_COOKIE, viewedRole } from './view-as'
 
 export type AppRole = 'admin' | 'processor'
 
 export interface AppUser {
   userId: string
   email: string | null
+  /** What they may do now. Lower than their grant while an admin views as a processor. */
   role: AppRole
+  /** An admin viewing as a processor. They may send no texts: see lib/view-as.ts. */
+  viewingAs: boolean
   personId: string | null
   /**
    * Their name, when the grant is linked to a member record.
@@ -65,10 +70,17 @@ export async function getAppUser(): Promise<AppUser | null> {
   // request by an already-granted officer never touches the invitations table.
   if (!data) return claimInvitation(user)
 
+  const granted = data.role as AppRole
+  const role =
+    granted === 'admin'
+      ? viewedRole(granted, (await cookies()).get(VIEW_AS_COOKIE)?.value)
+      : granted
+
   return {
     userId: data.user_id as string,
     email: user.email ?? null,
-    role: data.role as AppRole,
+    role,
+    viewingAs: role !== data.role,
     personId: (data.person_id as string | null) ?? null,
     name: personName(data.people),
   }
@@ -148,7 +160,7 @@ async function claimInvitation(user: {
 
   // No name on this path: the member record has not been read. The next request goes
   // through getAppUser, which embeds it.
-  return { userId: user.id, email: user.email, role: role as AppRole, personId, name: null }
+  return { userId: user.id, email: user.email, role: role as AppRole, viewingAs: false, personId, name: null }
 }
 
 /**

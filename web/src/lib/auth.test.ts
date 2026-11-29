@@ -8,8 +8,12 @@ const DAY = 86_400_000
 let user: { id: string; email?: string; email_confirmed_at?: string } | null
 let tables: Record<string, Array<Record<string, unknown>>>
 let calls: string[]
+let cookie: string | undefined
 const rpc = vi.fn()
 
+vi.mock('next/headers', () => ({
+  cookies: async () => ({ get: () => (cookie === undefined ? undefined : { value: cookie }) }),
+}))
 vi.mock('./supabase/server', () => ({ getUser: async () => user }))
 vi.mock('./supabase/admin', () => ({
   supabaseAdmin: () => ({
@@ -45,6 +49,7 @@ beforeEach(() => {
   user = { id: 'u1', email: 'Ada@Example.com', email_confirmed_at: '2026-11-01T00:00:00Z' }
   tables = { app_users: [], app_user_invites: [], people: [] }
   calls = []
+  cookie = undefined
   rpc.mockReset().mockResolvedValue({ data: 'processor', error: null })
 })
 
@@ -69,6 +74,35 @@ describe('an existing grant', () => {
 
   it('is nothing without a session', async () => {
     user = null
+    expect(await getAppUser()).toBeNull()
+  })
+})
+
+describe('viewing as a processor', () => {
+  beforeEach(() => {
+    tables.app_users = [{ user_id: 'u1', role: 'admin', person_id: null, people: null }]
+    cookie = 'processor'
+  })
+
+  it('really refuses an admin what a processor is refused', async () => {
+    await expect(requireAppUser('admin')).rejects.toThrow('FORBIDDEN')
+    expect(await requireAppUser()).toMatchObject({ role: 'processor', viewingAs: true })
+  })
+
+  it('ends with the cookie', async () => {
+    cookie = undefined
+    expect(await requireAppUser('admin')).toMatchObject({ role: 'admin', viewingAs: false })
+  })
+
+  it('raises nobody, and does nothing to a processor', async () => {
+    tables.app_users[0].role = 'processor'
+    for (cookie of ['admin', 'processor']) {
+      expect(await getAppUser()).toMatchObject({ role: 'processor', viewingAs: false })
+    }
+  })
+
+  it('lets nobody in without a grant', async () => {
+    tables.app_users = []
     expect(await getAppUser()).toBeNull()
   })
 })

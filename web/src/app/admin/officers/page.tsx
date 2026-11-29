@@ -8,12 +8,15 @@
 
 import Link from 'next/link'
 import { requireAppUser } from '@/lib/auth'
+import { ACCOUNT_TYPES } from '@/lib/account-types'
 import { formatDay } from '@/lib/format'
 import { OFFICER_ORIGIN } from '@/lib/hosts'
 import { INVITE_DAYS, inviteAge, inviteExpired } from '@/lib/invitations'
 import { loadOfficers, type ChangeRow } from '@/lib/officers'
 import { pacificDate } from '@/lib/race-weekends'
 import { changeRole, inviteOfficer, removeOfficer, revokeInvite } from './actions'
+import { SubmitButton } from '../../submit-button'
+import { viewAsProcessor } from '../../view-as-actions'
 import { ConfirmButton, InviteForm } from './controls'
 
 const day = (iso: string) => formatDay(pacificDate(new Date(iso)))
@@ -181,6 +184,44 @@ export default async function OfficersPage() {
           The app does not email them. Tell them to sign in within {INVITE_DAYS} days, with
           exactly that address, at <span className="break-words">{OFFICER_ORIGIN}/sign-in</span>
         </p>
+      </section>
+
+      <section className="mt-10">
+        <h2 className="font-medium">Account types</h2>
+        <dl className="mt-3 divide-y divide-neutral-200 rounded-lg border border-neutral-200 bg-surface dark:divide-neutral-800 dark:border-neutral-800">
+          {ACCOUNT_TYPES.map((t) => (
+            <div key={t.name} className="p-4">
+              <dt className="font-medium">{t.name}</dt>
+              <dd className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
+                {t.intro && <p>{t.intro}</p>}
+                {t.can.length === 1 ? (
+                  t.can[0]
+                ) : (
+                  <ul className="list-disc space-y-0.5 pl-5">
+                    {t.can.map((c) => (
+                      <li key={c}>{c}</li>
+                    ))}
+                  </ul>
+                )}
+                {t.name === 'Processor' && (
+                  <form action={viewAsProcessor} className="mt-3">
+                    <SubmitButton
+                      pending="Switching…"
+                      className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm hover:border-fwm-navy dark:border-neutral-700"
+                    >
+                      View as processor
+                    </SubmitButton>
+                    <span className="mt-2 block">
+                      See the app as a processor does, for up to an hour. Texts are not sent;
+                      anything else you change is real. To see it signed out, use a private
+                      window.
+                    </span>
+                  </form>
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
       {changes.length > 0 && (

@@ -21,7 +21,7 @@ import {
   consentState,
   type ConsentState,
 } from '@/lib/members'
-import { formatDay, formatPhone } from '@/lib/format'
+import { formatPhone, formatUsDate } from '@/lib/format'
 import {
   MEMBERSHIP,
   applyFilter,
@@ -381,87 +381,91 @@ export default async function MembersPage({
             />
           </div>
 
-          {/* --- table, on anything wider than a phone --- */}
-          <table className="hidden w-full text-left text-sm md:table">
-            <thead className="border-b border-neutral-200 bg-neutral-50 text-neutral-600 dark:border-neutral-800 dark:bg-neutral-900/50">
-              <tr>
-                {/* Row numbers, so a list can be counted and referred to out loud
-                    — "the fourth one down" is how people actually talk about it. */}
-                <th className="w-12 px-5 py-2.5 text-right font-medium">#</th>
-                <th className="px-3 py-2.5 font-medium">Name</th>
-                {/* Phone and email are one idea — how to reach them — so they share
-                    a column rather than two half-empty ones. */}
-                <th className="px-3 py-2.5 font-medium">Contact</th>
-                <th className="px-3 py-2.5 font-medium">USSA</th>
-                <th className="px-3 py-2.5 font-medium">Member status</th>
-                <th className="px-3 py-2.5 font-medium">Texting</th>
-                <th className="px-3 py-2.5 font-medium">Opted in</th>
-                <th className="px-5 py-2.5" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
-              {matches.map((p, i) => {
-                const state = consentState(p)
-                return (
-                  <tr key={p.id} className="hover:bg-neutral-50 dark:hover:bg-neutral-900/40">
-                    <td className="px-5 py-3 text-right tabular-nums text-neutral-400">
-                      {i + 1}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-3 font-medium">
-                      {p.first_name} {p.last_name}
-                    </td>
-                    <td className="px-3 py-3">
-                      <span className="block whitespace-nowrap">
-                        {formatPhone(p.phone)}
-                        {p.phone && <CopyButton value={p.phone} label="phone number" />}
-                      </span>
-                      {p.email && (
-                        <span className="flex max-w-xs items-center text-sm text-neutral-600">
-                          <span className="truncate">{p.email}</span>
-                          <CopyButton value={p.email} label="email address" />
+          {/* --- table, where there is room for every column --- */}
+          {/* Scrolls sideways rather than cutting a button off, for the moment when a
+              USSA number is being edited and its row is wider than usual. */}
+          <div className="hidden overflow-x-auto lg:block">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-neutral-200 bg-neutral-50 text-neutral-600 dark:border-neutral-800 dark:bg-neutral-900/50">
+                <tr>
+                  {/* Row numbers, so a list can be counted and referred to out loud
+                      — "the fourth one down" is how people actually talk about it. */}
+                  <th className="w-12 py-2.5 pr-2 pl-4 text-right font-medium">#</th>
+                  <th className="px-2 py-2.5 font-medium">Name</th>
+                  {/* Phone and email are one idea — how to reach them — so they share
+                      a column rather than two half-empty ones. */}
+                  <th className="px-2 py-2.5 font-medium">Contact</th>
+                  <th className="px-2 py-2.5 font-medium">USSA</th>
+                  <th className="px-2 py-2.5 font-medium">Member status</th>
+                  <th className="px-2 py-2.5 font-medium">Texting</th>
+                  <th className="px-2 py-2.5 font-medium">Opted in</th>
+                  <th className="py-2.5 pr-4 pl-2" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
+                {matches.map((p, i) => {
+                  const state = consentState(p)
+                  return (
+                    <tr key={p.id} className="hover:bg-neutral-50 dark:hover:bg-neutral-900/40">
+                      <td className="py-3 pr-2 pl-4 text-right tabular-nums text-neutral-400">
+                        {i + 1}
+                      </td>
+                      <td className="px-2 py-3 font-medium">
+                        {p.first_name} {p.last_name}
+                      </td>
+                      <td className="px-2 py-3">
+                        <span className="block whitespace-nowrap">
+                          {formatPhone(p.phone)}
+                          {p.phone && <CopyButton value={p.phone} label="phone number" />}
                         </span>
-                      )}
-                    </td>
-                    {/* Editable in place: a member without this number cannot
-                        race, and the fix should be possible where the gap is
-                        noticed rather than on another screen. */}
-                    <td className="whitespace-nowrap px-3 py-3">
-                      <UsssaField personId={p.id} value={p.usssa} />
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-3 text-neutral-600">
-                      {p.status.replace(/_/g, ' ')}
-                    </td>
-                    <td className={`whitespace-nowrap px-3 py-3 ${stateClass(state)}`}>
-                      {CONSENT_STATE_LABEL[state]}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-3 tabular-nums text-neutral-600">
-                      {p.opt_in_at ? formatDay(pacificDate(new Date(p.opt_in_at))) : '—'}
-                    </td>
-                    <td className="space-x-2 whitespace-nowrap px-5 py-3 text-right">
-                      {state === 'eligible' && (
+                        {p.email && (
+                          <span className="flex max-w-52 items-center text-sm text-neutral-600 xl:max-w-xs">
+                            <span className="truncate" title={p.email}>{p.email}</span>
+                            <CopyButton value={p.email} label="email address" />
+                          </span>
+                        )}
+                      </td>
+                      {/* Editable in place: a member without this number cannot
+                          race, and the fix should be possible where the gap is
+                          noticed rather than on another screen. */}
+                      <td className="whitespace-nowrap px-2 py-3">
+                        <UsssaField personId={p.id} value={p.usssa} />
+                      </td>
+                      <td className="px-2 py-3 text-neutral-600">
+                        {p.status.replace(/_/g, ' ')}
+                      </td>
+                      <td className={`px-2 py-3 ${stateClass(state)}`}>
+                        {CONSENT_STATE_LABEL[state]}
+                      </td>
+                      <td className="whitespace-nowrap px-2 py-3 tabular-nums text-neutral-600">
+                        {p.opt_in_at ? formatUsDate(pacificDate(new Date(p.opt_in_at))) : '—'}
+                      </td>
+                      <td className="space-x-2 whitespace-nowrap py-3 pr-4 pl-2 text-right">
+                        {state === 'eligible' && (
+                          <Link
+                            href={`/messages/compose?audience=people&people=${p.id}`}
+                            aria-label={`Text ${p.first_name} ${p.last_name}`}
+                            className="whitespace-nowrap rounded-md bg-fwm-navy px-3 py-1.5 text-sm font-medium text-background"
+                          >
+                            Text
+                          </Link>
+                        )}
                         <Link
-                          href={`/messages/compose?audience=people&people=${p.id}`}
-                          aria-label={`Text ${p.first_name} ${p.last_name}`}
-                          className="whitespace-nowrap rounded-md bg-fwm-navy px-3 py-1.5 text-sm font-medium text-background"
+                          href={`/members/${p.id}`}
+                          className="whitespace-nowrap rounded-md border border-neutral-300 px-3 py-1.5 text-sm hover:border-fwm-navy dark:border-neutral-700"
                         >
-                          Text
+                          View details
                         </Link>
-                      )}
-                      <Link
-                        href={`/members/${p.id}`}
-                        className="whitespace-nowrap rounded-md border border-neutral-300 px-3 py-1.5 text-sm hover:border-fwm-navy dark:border-neutral-700"
-                      >
-                        View details
-                      </Link>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
 
-          {/* --- stacked, on a phone --- */}
-          <ul className="divide-y divide-neutral-200 md:hidden dark:divide-neutral-800">
+          {/* --- stacked, on anything narrower --- */}
+          <ul className="divide-y divide-neutral-200 lg:hidden dark:divide-neutral-800">
             {matches.map((p, i) => {
               const state = consentState(p)
               return (
@@ -485,7 +489,7 @@ export default async function MembersPage({
                     <p className="mt-0.5 text-sm text-neutral-600">
                       {p.usssa ? `USSA ${p.usssa}` : 'USSA number missing'}
                       {p.opt_in_at &&
-                        ` · opted in ${formatDay(pacificDate(new Date(p.opt_in_at)))}`}
+                        ` · opted in ${formatUsDate(pacificDate(new Date(p.opt_in_at)))}`}
                     </p>
                   </Link>
                   {state === 'eligible' && (

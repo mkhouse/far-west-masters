@@ -38,3 +38,9 @@ export function formatDay(iso: string): string {
   ][m - 1]
   return month ? `${d} ${month} ${y}` : iso
 }
+
+/** '2026-12-05' as '12/05/2026'. From the string, as formatDay is. */
+export function formatUsDate(iso: string): string {
+  const [y, m, d] = iso.split('-')
+  return y && m && d ? `${m}/${d}/${y}` : iso
+}

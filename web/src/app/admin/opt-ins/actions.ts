@@ -23,6 +23,7 @@ import { revalidatePath } from 'next/cache'
 import { requireAppUser } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { sendIntro } from '@/lib/intro'
+import { NO_TEXTS_WHILE_VIEWING } from '@/lib/view-as'
 import { findMatch, getSubmission, resolveEmail, resolvePhone } from '@/lib/opt-in-review'
 import { formatPhone } from '@/lib/format'
 import { toE164 } from '@/lib/phone'
@@ -56,6 +57,8 @@ function refresh() {
  */
 export async function linkSubmission(formData: FormData): Promise<ActionResult> {
   const officer = await requireAppUser()
+  // Both of these text the member.
+  if (officer.viewingAs) return { ok: false, error: NO_TEXTS_WHILE_VIEWING }
   const id = String(formData.get('submission_id') ?? '')
   // The officer's override, for a number that is visibly a typo. Absent by default:
   // the form's number wins unless somebody says otherwise. See resolvePhone.
@@ -173,6 +176,8 @@ export async function linkSubmission(formData: FormData): Promise<ActionResult> 
  */
 export async function createFromSubmission(formData: FormData): Promise<ActionResult> {
   const officer = await requireAppUser()
+  // Both of these text the member.
+  if (officer.viewingAs) return { ok: false, error: NO_TEXTS_WHILE_VIEWING }
   const id = String(formData.get('submission_id') ?? '')
 
   const sub = await getSubmission(id)

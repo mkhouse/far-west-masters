@@ -23,6 +23,7 @@ import { requireAppUser } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { resolveAudience, type AudienceKind } from '@/lib/audiences'
 import { audienceRecord } from '@/lib/audience-record'
+import { NO_TEXTS_WHILE_VIEWING } from '@/lib/view-as'
 import { peopleMatching } from '@/lib/directory'
 import { filterFromParams, type MemberFilter } from '@/lib/member-filters'
 import { additionsLength, checkSendability, composeBody } from '@/lib/sms/segments'
@@ -239,6 +240,7 @@ export async function sendMessage(formData: FormData) {
   const fail = (msg: string) =>
     redirect(`/messages/compose?error=${encodeURIComponent(msg)}`)
 
+  if (appUser.viewingAs) fail(NO_TEXTS_WHILE_VIEWING)
   if (!body) fail('Nothing to send — the message is empty.')
 
   // --- no unfilled blanks ---

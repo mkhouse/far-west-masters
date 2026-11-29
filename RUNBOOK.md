@@ -41,9 +41,9 @@ history is the first place to check — see
 ### Officer accounts in the app
 
 Signing in and being allowed in are separate. Access requires a row in the `app_users`
-table. Roles: `admin` (season setup, schedule, groups, and who has access) and
-`processor` (import results, send messages). Give `processor` unless someone genuinely
-needs to manage other people's access.
+table. Roles: `admin` and `processor`; what each can do is under **Account types** on the
+officers page. Give `processor` unless someone genuinely needs to manage other people's
+access.
 
 **Everything is at https://fwm-apps.mkinthehouse.com/admin/officers** (admins only):
 
@@ -58,6 +58,13 @@ needs to manage other people's access.
 Nobody can change or remove themselves, and the last admin cannot be changed or removed.
 The database enforces both (migration 0038), so they hold in the SQL editor too. To hand
 over, invite the new admin first, then have **them** remove you.
+
+**View as processor**, under Account types, shows an admin what a processor sees. It is
+enforced, not cosmetic: admin pages and actions really are refused. It only lowers access,
+ends after an hour, on **Exit**, or on signing out, and **texts are refused** meanwhile,
+including the intro text that deciding an opt-in sends. Anything else changed is real.
+A processor's Admin page lists every screen they can open. To see the app signed out, use a
+private window.
 
 **Every change is recorded** in `app_user_changes`, with who made it and when; the page
 shows the latest 20. Changes made in the SQL editor appear as "Somebody outside the app".
@@ -445,6 +452,8 @@ on the assumption it was an accident. The same words to Saturday's racers and th
 Sunday's is two audiences, and is allowed. If you genuinely mean to repeat a message,
 wait, or change the wording.
 
+When a send is refused, the reason is at the top of Compose, which reloads empty.
+
 **`Text STOP to stop` is added by this app**, not by Twilio, and it costs 18 of the
 160 characters in a segment. To change the wording, edit `sms_optout_text` in
 `app_settings` — the character budget follows automatically. Set it to an empty
@@ -753,7 +762,7 @@ texts**, **awaiting intro**, **not opted in**, **opted out**, **suppressed**, **
 phone**. Those six are exhaustive — everyone is in exactly one — so the counts are
 the fastest picture of where the club stands.
 
-**Opted in** shows the date somebody consented, in Pacific time; **Sort: Newest opt-in**
+**Opted in** shows the date somebody consented (mm/dd/yyyy), in Pacific time; **Sort: Newest opt-in**
 puts the latest first. Filling in the form again does not change it. Dates from before
 August 2026 came across from Airtable.
 
@@ -1040,6 +1049,7 @@ files — and so that what is *not* guaranteed is equally visible.
 | **Failed intros** | `web/src/lib/intro-failures.test.ts` | Somebody whose intro was permanently rejected is marked as such, and somebody who has since been introduced successfully is not — however many failures sit behind them. |
 | **Delivery outcomes** | `web/src/lib/delivery.test.ts` | Only `failed` and `undelivered` count as final, so an intro still in flight is never re-sent; and only intro sends can un-introduce somebody, so an ordinary race text bouncing never drops a member out of every audience. |
 | **Who has access** | `web/src/lib/officers-db.test.ts` | In a real Postgres, as the role the app uses: nobody changes themselves; the last admin stays, by the screen, by SQL, or when two requests race; the app cannot write the tables directly; invitations expire, and belong to one account; removal keeps the send log and cannot be undone by a leftover invitation; every change is recorded. |
+| **Account types and View as processor** | `web/src/lib/account-types.test.ts`, `view-as.test.ts`, `auth.test.ts` | What the officers page says is admin-only, and which cards a processor is shown, match what the code refuses. Viewing only lowers access, and every officer action that texts refuses while it is on. |
 | **Letting people in** | `web/src/lib/auth.test.ts`, `officers.test.ts`, `admin/officers/actions.test.ts` | A removal or demotion takes effect on the next request. Invitations are refused when expired, unconfirmed, or for another account. Inviting replaces an account nobody confirmed. Every officer action asks for an admin first. |
 | **Race weekends in Send to** | `web/src/lib/race-weekends.test.ts`, `directory.test.ts`, `audience-record.test.ts` | They appear and go exactly when the Members chips do, count each person once, and the duplicate check tells one race or filter from another. |
 | **Filtered texts** | `web/src/lib/directory.test.ts` | The directory and the send mean the same people by a filter, including current members and race weekends. |
