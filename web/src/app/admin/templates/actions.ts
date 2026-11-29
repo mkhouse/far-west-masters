@@ -16,7 +16,7 @@
  */
 
 import { revalidatePath } from 'next/cache'
-import { redirect } from 'next/navigation'
+import { redirectWithAlert } from '@/lib/alerts'
 import { requireAppUser } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { fixSmartCharacters } from '@/lib/sms/segments'
@@ -82,8 +82,7 @@ function parse(formData: FormData): { ok: true; value: Parsed } | { ok: false; e
   return { ok: true, value: { name, category, body } }
 }
 
-const fail = (msg: string) =>
-  redirect(`/admin/templates?error=${encodeURIComponent(msg)}`)
+const fail = (msg: string) => redirectWithAlert('/admin/templates', msg)
 
 export async function createTemplate(formData: FormData) {
   const appUser = await requireAppUser()

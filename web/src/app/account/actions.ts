@@ -11,6 +11,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { redirectWithAlert } from '@/lib/alerts'
 import { requireAppUser } from '@/lib/auth'
 import { safePath } from '@/lib/safe-path'
 import { supabaseAdmin } from '@/lib/supabase/admin'
@@ -31,20 +32,18 @@ export async function setContactPhone(formData: FormData) {
   const raw = String(formData.get('contact_phone') ?? '').trim()
 
   const fail = (msg: string) =>
-    redirect(`/account?error=${encodeURIComponent(msg)}&next=${encodeURIComponent(next)}`)
+    redirectWithAlert('/account', msg, { next })
 
   if (!raw) {
-    fail('Enter a number, or use Remove to clear the one on file.')
-    return
+    return fail('Enter a number, or use Remove to clear the one on file.')
   }
 
   const e164 = toE164(raw)
   if (!e164) {
-    fail(
+    return fail(
       `“${raw}” is not a ten-digit US or Canadian number. ` +
         'Check for a missing or extra digit.'
     )
-    return
   }
 
   const { error } = await supabaseAdmin()
@@ -53,8 +52,7 @@ export async function setContactPhone(formData: FormData) {
     .eq('user_id', appUser.userId)
 
   if (error) {
-    fail(`Could not save that number: ${error.message}`)
-    return
+    return fail(`Could not save that number: ${error.message}`)
   }
 
   revalidatePath('/account')

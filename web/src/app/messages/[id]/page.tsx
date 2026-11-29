@@ -74,7 +74,10 @@ export default async function MessagePage({
 }) {
   await requireAppUser()
   const { id } = await params
-  const { sent, failed } = await searchParams
+  const query = await searchParams
+  // Counts only: the address must not put words on the page.
+  const sent = /^\d+$/.test(query.sent ?? '') ? query.sent : null
+  const failed = Number(query.failed) || 0
   const db = supabaseAdmin()
 
   // Shape declared explicitly — the concatenated select defeats Supabase's inferred
@@ -157,7 +160,7 @@ export default async function MessagePage({
       {sent && (
         <p className="mt-4 rounded-lg border border-fwm-navy/40 bg-fwm-navy/5 p-3 text-sm">
           <strong>{sent}</strong> accepted by Twilio
-          {failed && Number(failed) > 0 && (
+          {failed > 0 && (
             <span className="text-fwm-burgundy">
               {' '}
               · <strong>{failed}</strong> failed

@@ -7,6 +7,7 @@
  */
 
 import Link from 'next/link'
+import { readAlert } from '@/lib/alerts'
 import { requireAppUser } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { createGroup, deleteGroup, removeMember, updateGroup } from './actions'
@@ -19,7 +20,7 @@ export default async function GroupsPage({
   searchParams: Promise<{ error?: string }>
 }) {
   await requireAppUser('admin')
-  const { error } = await searchParams
+  const error = await readAlert('/admin/groups', (await searchParams).error)
   const db = supabaseAdmin()
 
   // Shape declared explicitly: the nested select confuses Supabase's inferred

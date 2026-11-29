@@ -11,6 +11,7 @@ import 'server-only'
 
 import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { cookies } from 'next/headers'
+import { sessionCookie } from '../session-cookie'
 
 /** Shape @supabase/ssr hands back when it wants cookies written. */
 type CookieToSet = { name: string; value: string; options?: CookieOptions }
@@ -36,7 +37,7 @@ export async function supabaseServer() {
       setAll(cookiesToSet: CookieToSet[]) {
         try {
           for (const { name, value, options } of cookiesToSet) {
-            cookieStore.set(name, value, options)
+            cookieStore.set(name, value, sessionCookie(options))
           }
         } catch {
           // Server Components cannot set cookies. That is fine here: the

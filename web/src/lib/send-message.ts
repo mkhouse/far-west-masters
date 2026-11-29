@@ -26,6 +26,7 @@ import { audienceRecord } from './audience-record'
 import type { AppUser } from './auth'
 import { peopleMatching } from './directory'
 import type { MemberFilter } from './member-filters'
+import { replyContactPhone } from './reply-contacts'
 import { additionsLength, checkSendability, composeBody } from './sms/segments'
 import { sendMany, twilioConfig } from './sms/twilio'
 import { supabaseAdmin } from './supabase/admin'
@@ -293,12 +294,11 @@ export async function deliver(
   // officer later cannot re-route this message's replies.
   let replyForwardTo: string | null = null
   if (replyPersonId) {
-    const { data: person } = await db
-      .from('people')
-      .select('phone')
-      .eq('id', replyPersonId)
-      .single()
-    replyForwardTo = (person?.phone as string) ?? null
+    replyForwardTo = await replyContactPhone(replyPersonId)
+    // Not quietly the default number: the sender chose where replies go.
+    if (!replyForwardTo) {
+      fail('Replies cannot go to that person. Choose somebody else. Nothing was sent.')
+    }
   }
 
   // --- duplicate guard ---

@@ -10,7 +10,7 @@
  */
 
 import { revalidatePath } from 'next/cache'
-import { redirect } from 'next/navigation'
+import { redirectWithAlert } from '@/lib/alerts'
 import { requireAppUser } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 
@@ -93,12 +93,11 @@ export async function updateGroup(formData: FormData) {
   // Group names are unique. Surface the collision in words rather than as a raw
   // constraint violation, which reads as the system being broken.
   if (error) {
-    redirect(
-      `/admin/groups?error=${encodeURIComponent(
-        error.code === '23505'
-          ? `There is already a group called “${name}”.`
-          : `Could not rename the group: ${error.message}`
-      )}`
+    return redirectWithAlert(
+      '/admin/groups',
+      error.code === '23505'
+        ? `There is already a group called “${name}”.`
+        : `Could not rename the group: ${error.message}`
     )
   }
 

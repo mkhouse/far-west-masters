@@ -6,6 +6,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { redirectWithAlert } from '@/lib/alerts'
 import { requireAppUser } from '@/lib/auth'
 import type { AudienceKind } from '@/lib/audiences'
 import { filterFromParams } from '@/lib/member-filters'
@@ -59,7 +60,7 @@ export async function sendMessage(formData: FormData) {
     })
   } catch (e) {
     if (e instanceof SendRefused) {
-      redirect(`/messages/compose?error=${encodeURIComponent(e.message)}`)
+      return redirectWithAlert('/messages/compose', e.message)
     }
     throw e
   }

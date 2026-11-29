@@ -12,6 +12,7 @@
  */
 
 import Link from 'next/link'
+import { readAlert } from '@/lib/alerts'
 import { requireAppUser } from '@/lib/auth'
 import { safePath } from '@/lib/safe-path'
 import { supabaseAdmin } from '@/lib/supabase/admin'
@@ -25,7 +26,8 @@ export default async function AccountPage({
   searchParams: Promise<{ error?: string; next?: string; cleared?: string }>
 }) {
   const appUser = await requireAppUser()
-  const { error, next, cleared } = await searchParams
+  const { error: refused, next, cleared } = await searchParams
+  const error = await readAlert('/account', refused)
 
   const db = supabaseAdmin()
 

@@ -7,6 +7,9 @@ const sendMany = vi.hoisted(() => vi.fn())
 let entries: unknown[]
 let recent: unknown
 let eqs: unknown[][]
+/** The officer found, if any. */
+let contact: { phone: string } | null
+let peopleFilters: unknown[][]
 
 vi.mock('./sms/twilio', () => ({ sendMany, twilioConfig: () => ({ config: {} }) }))
 vi.mock('./supabase/admin', () => ({
@@ -20,8 +23,12 @@ vi.mock('./supabase/admin', () => ({
       const chain: Record<string, unknown> = {
         insert: (v: unknown) => ((inserted = true), log.push([table, 'insert', v]), chain),
         update: (v: unknown) => (log.push([table, 'update', v]), chain),
-        eq: (...a: unknown[]) => (table === 'messages' && eqs.push(a), chain),
-        maybeSingle: async () => ({ data: table === 'messages' ? recent : null }),
+        eq: (...a: unknown[]) => (
+          table === 'messages' && eqs.push(a), table === 'people' && peopleFilters.push(a), chain
+        ),
+        maybeSingle: async () => ({
+          data: table === 'messages' ? recent : table === 'people' ? contact : null,
+        }),
         single: async () => ({ data: inserted ? { id: 'm1' } : null, error: null }),
         then: (f: (v: unknown) => unknown) => Promise.resolve({ data: rows, error: null }).then(f),
       }
@@ -45,6 +52,8 @@ const message = (over: Partial<OutgoingMessage> = {}): OutgoingMessage => ({
 beforeEach(() => {
   log.length = 0
   eqs = []
+  contact = null
+  peopleFilters = []
   recent = null
   entries = [entry('1'), entry('2'), entry('1')]
   sendMany.mockReset().mockImplementation(async (_, to: Array<{ personId: string; phone: string }>) => {
@@ -110,5 +119,17 @@ describe('deliver', () => {
     sendMany.mockResolvedValue([{ personId: '1', to: '+15305550101', error: 'no' }])
     expect(await deliver(me, message())).toEqual({ messageId: 'm1', sent: 0, failed: 1 })
     expect(log.at(-1)![2]).toMatchObject({ status: 'failed' })
+  })
+
+  it('forwards replies to an officer', async () => {
+    contact = { phone: '+15305550199' }
+    await deliver(me, message({ replyPersonId: 'o1' }))
+    expect(peopleFilters).toEqual([['status', 'officer'], ['id', 'o1']])
+    expect(log[0][2]).toMatchObject({ reply_forward_to: '+15305550199', reply_forward_person_id: 'o1' })
+  })
+
+  it('refuses to forward replies to anybody else', async () => {
+    await expect(deliver(me, message({ replyPersonId: 'p1' }))).rejects.toThrow(SendRefused)
+    expect(log).toEqual([])
   })
 })

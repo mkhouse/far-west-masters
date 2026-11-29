@@ -87,6 +87,8 @@ export function SubmissionCard({
   ) {
     const fd = new FormData()
     fd.set('submission_id', submission.id)
+    // Who this card showed. The link is refused if somebody else matches by then.
+    if (match) fd.set('person_id', match.id)
     for (const [k, v] of Object.entries(extra)) fd.set(k, v)
     startTransition(async () => {
       const outcome = await action(fd)

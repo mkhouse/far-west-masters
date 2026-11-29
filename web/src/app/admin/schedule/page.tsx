@@ -13,6 +13,7 @@
  */
 
 import Link from 'next/link'
+import { readAlert } from '@/lib/alerts'
 import { requireAppUser } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { parseSchedule } from '@/lib/schedule-parse'
@@ -40,6 +41,7 @@ export default async function SchedulePage({
 }) {
   await requireAppUser('admin')
   const params = await searchParams
+  const error = await readAlert('/admin/schedule', params.error)
   const db = supabaseAdmin()
 
   const { data: seasonRows } = await db
@@ -53,7 +55,9 @@ export default async function SchedulePage({
 
   // Default to the newest archived season, which is the one being worked on — not
   // the active one, which is usually last winter at the point somebody comes here.
-  const season = params.season ?? folders[0] ?? (activeSeason?.name as string) ?? ''
+  // A label or nothing: whatever is here is printed on the page.
+  const asked = /^\d{4}-\d{4}$/.test(params.season ?? '') ? params.season : undefined
+  const season = asked ?? folders[0] ?? (activeSeason?.name as string) ?? ''
   // Live by default. farwestmasters.org/schedule is where the club maintains the
   // schedule and always will be; the copy in this repository is a snapshot that can
   // sit behind it. Defaulting to the snapshot meant the preview could quietly be of
@@ -140,18 +144,18 @@ export default async function SchedulePage({
         press Apply, and nothing on file is ever deleted.
       </p>
 
-      {params.error && (
+      {error && (
         <p className="mt-4 rounded-lg border border-fwm-burgundy/40 bg-fwm-burgundy/5 p-3 text-sm text-fwm-burgundy" role="alert">
-          {params.error}
+          {error}
         </p>
       )}
 
       {applied && (
         <p className="mt-4 rounded-lg border border-neutral-200 bg-surface p-3 text-sm dark:border-neutral-800">
-          Applied: <strong>{params.added ?? 0}</strong> races added,{' '}
-          <strong>{params.changed ?? 0}</strong> updated.
+          Applied: <strong>{Number(params.added) || 0}</strong> races added,{' '}
+          <strong>{Number(params.changed) || 0}</strong> updated.
           {Number(params.conflicts ?? 0) > 0 && (
-            <> {params.conflicts} left for you — they already have results.</>
+            <> {Number(params.conflicts)} left for you — they already have results.</>
           )}
         </p>
       )}

@@ -11,13 +11,15 @@ import { supabaseAdmin } from '@/lib/supabase/admin'
 import { listAudiences, resolveAudience, type AudienceKind } from '@/lib/audiences'
 import { filterFromParams, filterToParams } from '@/lib/member-filters'
 import { membershipContext } from '@/lib/membership'
+import { readAlert } from '@/lib/alerts'
+import { replyContacts } from '@/lib/reply-contacts'
 import { raceLabel, upcomingRaces } from '@/lib/races'
 import { loadWeekendRaces } from '@/lib/race-weekend-data'
 import { weekendContaining, weekendOptions } from '@/lib/race-weekends'
 import { CONSENT_STATE_LABEL, consentState } from '@/lib/members'
 import type { MessageTemplate } from '@/lib/templates'
 import { MembershipBanner } from '../../membership-banner'
-import { ComposeForm, type ComposeSettings, type Officer } from './compose-form'
+import { ComposeForm, type ComposeSettings } from './compose-form'
 import type { PersonOption } from './person-picker'
 import type { RaceOption } from './template-picker'
 
@@ -58,7 +60,7 @@ export default async function ComposePage({
     missing?: string
     q?: string
     weekend?: string
-    /** Why the last send was refused. Until 2026-11-29 nothing showed it. */
+    /** Set when the last send was refused. Why is in lib/alerts.ts. */
     error?: string
   }>
 }) {
@@ -75,6 +77,7 @@ export default async function ComposePage({
     )
   }
 
+  const error = await readAlert('/messages/compose', params.error)
   const db = supabaseAdmin()
 
   // --- everything this screen needs, at once ---
@@ -103,7 +106,7 @@ export default async function ComposePage({
   const filter = selectedKind === 'filtered' ? filterFromParams(params) : undefined
 
   const [
-    officerRows,
+    officers,
     peopleRows,
     templateRows,
     upcoming,
@@ -116,16 +119,8 @@ export default async function ComposePage({
     settings,
     membership,
   ] = await Promise.all([
-    // Officers with a phone number populate the reply-to picker. Sourced from
-    // the member records rather than a separate contacts list, so there is
-    // nothing extra to keep in step.
-    db
-      .from('people')
-      .select('id, first_name, last_name, phone')
-      .eq('status', 'officer')
-      .not('phone', 'is', null)
-      .order('last_name')
-      .then((r) => r.data),
+    // The same rule the send checks: see lib/reply-contacts.ts.
+    replyContacts(),
 
     // Everyone who can be picked as a single recipient: the whole list, not only
     // people who can be texted, each carrying the reason if they cannot.
@@ -215,12 +210,6 @@ export default async function ComposePage({
     membershipContext(),
   ])
 
-  const officers: Officer[] = (officerRows ?? []).map((o) => ({
-    id: o.id as string,
-    name: `${o.first_name} ${o.last_name}`,
-    phone: o.phone as string,
-  }))
-
   interface PersonRow {
     id: string
     first_name: string
@@ -274,12 +263,12 @@ export default async function ComposePage({
             {appUser.email} ({appUser.role})
       </p>
 
-      {params.error && (
+      {error && (
         <p
           className="mt-6 rounded-lg border border-fwm-burgundy/40 bg-fwm-burgundy/5 p-3 text-sm text-fwm-burgundy"
           role="alert"
         >
-          {params.error}
+          {error}
         </p>
       )}
 

@@ -15,6 +15,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { redirectWithAlert } from '@/lib/alerts'
 import { requireAppUser } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { parseSchedule } from '@/lib/schedule-parse'
@@ -57,7 +58,7 @@ export async function createSeason(formData: FormData) {
   const makeActive = formData.get('make_active') === 'on'
 
   const fail = (msg: string) =>
-    redirect(`/admin/schedule?error=${encodeURIComponent(msg)}`)
+    redirectWithAlert('/admin/schedule', msg)
 
   if (!/^\d{4}-\d{4}$/.test(season)) return fail(`“${season}” is not a season label.`)
 
@@ -135,8 +136,8 @@ export async function applySchedule(formData: FormData) {
   const kind = String(formData.get('source') ?? 'live') as SourceKind
   const pasted = String(formData.get('pasted') ?? '')
 
-  const back = (params: string) =>
-    redirect(`/admin/schedule?season=${season}&source=${kind}&${params}`)
+  const refuse = (msg: string) =>
+    redirectWithAlert('/admin/schedule', msg, { season, source: kind })
 
   const db = supabaseAdmin()
 
@@ -147,14 +148,14 @@ export async function applySchedule(formData: FormData) {
     .maybeSingle()
 
   if (!seasonRow) {
-    return back(`error=${encodeURIComponent(`${season} does not exist yet.`)}`)
+    return refuse(`${season} does not exist yet.`)
   }
 
   let source
   try {
     source = await loadSource(kind, season, pasted)
   } catch (e) {
-    return back(`error=${encodeURIComponent((e as Error).message)}`)
+    return refuse((e as Error).message)
   }
 
   // Re-parsed and re-diffed here. The preview is a rendering of this same
@@ -164,12 +165,10 @@ export async function applySchedule(formData: FormData) {
   const diff = buildScheduleDiff(races, existing, { season, warnings })
 
   if (diff.empty) {
-    return back(
-      `error=${encodeURIComponent(
-        'No races were found on that page, so nothing was applied. Either the page ' +
-          'has changed shape or the wrong source was chosen — an empty result is not ' +
-          'treated as “remove everything”.'
-      )}`
+    return refuse(
+      'No races were found on that page, so nothing was applied. Either the page ' +
+        'has changed shape or the wrong source was chosen — an empty result is not ' +
+        'treated as “remove everything”.'
     )
   }
 
@@ -192,9 +191,7 @@ export async function applySchedule(formData: FormData) {
     )
 
     if (error) {
-      return back(
-        `error=${encodeURIComponent(`Could not add races: ${error.message}`)}`
-      )
+      return refuse(`Could not add races: ${error.message}`)
     }
   }
 
@@ -229,8 +226,8 @@ export async function applySchedule(formData: FormData) {
   revalidatePath('/admin/schedule')
   revalidatePath('/messages/compose')
 
-  back(
-    `added=${diff.toAdd.length}&changed=${diff.toChange.length}` +
+  redirect(
+    `/admin/schedule?season=${season}&source=${kind}&added=${diff.toAdd.length}&changed=${diff.toChange.length}` +
       `&conflicts=${diff.conflicts.length}`
   )
 }

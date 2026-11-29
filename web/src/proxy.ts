@@ -23,6 +23,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { isProtectedPath } from '@/lib/protected-paths'
+import { sessionCookie } from '@/lib/session-cookie'
 import { allowedOnOptInHost, isOptInHost } from '@/lib/opt-in-host'
 import {
   OFFICER_ORIGIN,
@@ -169,7 +170,7 @@ export async function proxy(request: NextRequest) {
         }
         response = NextResponse.next({ request })
         for (const { name, value, options } of cookiesToSet) {
-          response.cookies.set(name, value, options)
+          response.cookies.set(name, value, sessionCookie(options))
         }
       },
     },
@@ -190,10 +191,12 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     /*
-     * Everything except static assets and image files. Public results pages do pass
+     * Everything except the static files that exist, by name. Not by extension: until
+     * 2026-11-29 any address ending .png skipped every rule above, so /members/x.png
+     * reached the officer app on the public hostnames. Public results pages do pass
      * through here — that is intentional, so a signed-in officer keeps a live
      * session while browsing them.
      */
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!_next/static/|_next/image$|favicon\\.ico$|icons/(?:admin\\.svg|results\\.png)$).*)',
   ],
 }

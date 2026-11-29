@@ -709,7 +709,7 @@ approving on the old answer would produce a duplicate.
 
 | Action | What it does |
 |---|---|
-| **Link to a member** | Records their consent, dated to when they submitted the form, and sends the intro text |
+| **Link to a member** | Records their consent, dated to when they submitted the form, and sends the intro text. Refused if a different member matches by then: reload and check |
 | **Add as new** | Creates a person with status `sms_opt_in` — opted in for texts, not a member — and sends the intro text |
 | **Reject** | Records the decision and a required reason. Nothing is created, nothing is sent |
 
@@ -1112,6 +1112,9 @@ files — and so that what is *not* guaranteed is equally visible.
 | **Who is waiting** | `web/src/lib/waiting.test.ts` | The three waiting states stay disjoint, and somebody whose intro was permanently rejected is listed as that rather than as "needs an intro text" — they need a phone call, not another send. Longest wait sorts first. Somebody introduced since a failure is not listed at all. |
 | **The opt-in hostname** | `web/src/lib/opt-in-host.test.ts` | Which hosts serve only the form. Only the leftmost label counts, so nothing to the right of the first dot can qualify a hostname. The application's own hosts never match. |
 | **Sign-in errors** | `web/src/lib/sign-in-errors.test.ts` | The page shows only its own wording, whatever the address says. An unknown address, and asking again too soon, look like success. |
+| **Alerts** | `web/src/lib/alerts.test.ts` | An officer page shows only words this site set, on the page they were for |
+| **Sign-in cookies** | `web/src/lib/session-cookie.test.ts` | Hidden from scripts, secure, 30 days |
+| **Opt-in linking** | `web/src/app/admin/opt-ins/actions.test.ts` | Links the member the officer was shown, or changes nothing |
 | **Phone normalisation** | `web/src/lib/phone.test.ts` | Every shape found in the roster exports normalises to the same number. Anything that is not a ten-digit North American number is refused rather than half-accepted. |
 | **Message templates** | `web/src/lib/templates.test.ts` | An unfilled blank stays visible in the message and is reported, rather than being dropped to make the message look finished — including when the value supplied is empty or blank, which is the officer-with-no-contact-number case. Substitution is one pass, so nothing a member or officer types can be re-read as a placeholder. A placeholder nothing can fill is left as written rather than sent silently. `{officer phone}` is sourced from the officer, never from the member being contacted. |
 | **Schedule parsing** | `web/src/lib/schedule-parse.test.ts` | Both archived seasons as fixtures. Every row is found, including ones without closing tags that a regex silently drops. A wrong season year is caught by the page's own weekday annotations. `SGx2` is two races; `SG (2x points)` is one race worth double. A row that does not say which day is refused, not guessed. |
@@ -1171,6 +1174,14 @@ Rarely needed, but this is what it looks like:
 - **Security headers** — set in `web/next.config.ts`. The content security policy is
   report-only, so it logs to the browser console and blocks nothing. Pages cannot be
   put in a frame; embedding the results elsewhere needs an exception there.
+- **Sign-in cookies** — scripts on the page cannot read them, and they last 30 days from
+  last use (`web/src/lib/session-cookie.ts`). An officer who has not opened the app for a
+  month asks for a new link. Worth doing before a race weekend, not at the start.
+- **Alerts on officer pages** — the words travel in a cookie, never in the address, so a
+  link cannot write one (`web/src/lib/alerts.ts`). It lasts a minute, so reloading later
+  loses it.
+- **Adding a file to `web/public/`** — name it in the `matcher` in `web/src/proxy.ts` too,
+  or it is treated as a page and redirected on the public hostnames. A test fails until it is.
 - **Rotating a key** — replace it in the Supabase/Twilio dashboard, update
   `web/.env.local` locally and the environment variables in Vercel.
 

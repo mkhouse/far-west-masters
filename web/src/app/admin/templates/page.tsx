@@ -9,6 +9,7 @@
  */
 
 import Link from 'next/link'
+import { readAlert } from '@/lib/alerts'
 import { requireAppUser } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { categoryLabel, describePlaceholders, findPlaceholders } from '@/lib/templates'
@@ -35,7 +36,8 @@ export default async function TemplatesPage({
   searchParams: Promise<{ error?: string; edit?: string; new?: string }>
 }) {
   await requireAppUser()
-  const { error, edit, new: creating } = await searchParams
+  const { error: refused, edit, new: creating } = await searchParams
+  const error = await readAlert('/admin/templates', refused)
 
   const { data } = await supabaseAdmin()
     .from('message_templates')

@@ -79,6 +79,16 @@ export async function linkSubmission(formData: FormData): Promise<ActionResult> 
     }
   }
 
+  // The member the officer was looking at, and no other. Their choices about the phone
+  // and email were made about that person.
+  if (found.person.id !== String(formData.get('person_id') ?? '')) {
+    return {
+      ok: false,
+      error:
+        'Nothing was changed. A different member matches this submission now. Reload the page and check who it is.',
+    }
+  }
+
   const person = found.person
   const db = supabaseAdmin()
 
