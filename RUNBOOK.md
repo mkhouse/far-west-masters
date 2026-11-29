@@ -357,8 +357,11 @@ imported, marked preliminary until ACE's file is in.
   private until it is granted there. Never use the admin client in these pages.
 - **`noindex`** is set in `results/layout.tsx` until the results move to the club's own
   domain.
-- **Icons:** `web/public/icons/results.png` (club), `icons/admin.svg` (gear, officer
-  app), `favicon.ico` (opt-in form). Do not add `app/favicon.ico`: it overrides them all.
+- **Icons:** `web/public/icons/results.png` (club: results and the opt-in form),
+  `icons/admin.svg` (gear, officer app). `favicon.ico` is the club icon too, for browsers
+  that ask for it by name. Do not add `app/favicon.ico`: it overrides them all.
+- **Names are shown as ACE spells them** in each race (decided 2026-11-29), so one racer
+  can appear as "Tim" in one place and "Timothy" in another. The points are unaffected.
 - **Loading a past season** is `web/scripts/load-season.mts`. It is a dry run without
   `--apply`, and refuses to write unless its standings match ACE's published ones.
 

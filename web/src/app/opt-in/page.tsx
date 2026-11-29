@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   title: 'Text message opt-in — Far West Masters',
   description:
     'Opt in to receive race-day and time-sensitive text messages from Far West Masters.',
-  icons: { icon: '/favicon.ico' },
+  icons: { icon: '/icons/results.png', apple: '/icons/results.png' },
 }
 
 export default async function OptInPage({
