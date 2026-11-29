@@ -12,6 +12,8 @@
 
 import type { Metadata } from 'next'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+import { OPT_IN_LIMITS } from '@/lib/opt-in-rules'
+import { formatPhone } from '@/lib/format'
 import { submitOptIn } from './actions'
 import { SubmitButton } from '../submit-button'
 
@@ -28,6 +30,7 @@ export default async function OptInPage({
   searchParams: Promise<{ done?: string; error?: string }>
 }) {
   const { done, error } = await searchParams
+  const clubNumber = process.env.TWILIO_FROM_NUMBER
 
   // Wording an admin can change without a deploy — see migration 0024.
   const { data: settings } = await supabaseAdmin()
@@ -56,6 +59,14 @@ export default async function OptInPage({
             If we cannot match your details to our membership list, an officer will
             check them first, and your introductory message may take a little
             longer.
+          </p>
+          {/* Shown to everyone, so it says nothing about who was recognised. Only a
+              START text undoes a STOP — see lib/opt-in-rules.ts. */}
+          <p className="mt-3 text-sm text-neutral-600">
+            If you have ever replied STOP to a Far West Masters message, text{' '}
+            <strong>START</strong>{' '}
+            {clubNumber ? <>to {formatPhone(clubNumber)} </> : 'to that same number '}
+            from your phone. Until you do, we cannot text you.
           </p>
           <p className="mt-3 text-sm text-neutral-600">
             Questions? Email{' '}
@@ -160,6 +171,7 @@ export default async function OptInPage({
             <span className="text-sm font-medium">First name</span>
             <input
               name="first_name"
+              maxLength={OPT_IN_LIMITS.first_name}
               required
               autoComplete="given-name"
               className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-3 py-2 dark:border-neutral-700"
@@ -169,6 +181,7 @@ export default async function OptInPage({
             <span className="text-sm font-medium">Last name</span>
             <input
               name="last_name"
+              maxLength={OPT_IN_LIMITS.last_name}
               required
               autoComplete="family-name"
               className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-3 py-2 dark:border-neutral-700"
@@ -180,6 +193,7 @@ export default async function OptInPage({
           <span className="text-sm font-medium">Email</span>
           <input
             name="email"
+            maxLength={OPT_IN_LIMITS.email}
             type="email"
             required
             autoComplete="email"
@@ -194,6 +208,7 @@ export default async function OptInPage({
           <span className="text-sm font-medium">Mobile phone</span>
           <input
             name="phone"
+            maxLength={OPT_IN_LIMITS.phone}
             type="tel"
             required
             autoComplete="tel"
@@ -212,6 +227,7 @@ export default async function OptInPage({
           </span>
           <input
             name="usssa"
+            maxLength={OPT_IN_LIMITS.usssa}
             inputMode="numeric"
             className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-3 py-2 dark:border-neutral-700"
           />

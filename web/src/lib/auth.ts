@@ -14,6 +14,7 @@ import 'server-only'
 
 import { getUser } from './supabase/server'
 import { supabaseAdmin } from './supabase/admin'
+import { escapeLike, exactEmail } from './email-match'
 
 export type AppRole = 'admin' | 'processor'
 
@@ -124,14 +125,14 @@ async function claimInvitation(userId: string, email: string | null): Promise<Ap
   // Link to their member record where the emails match, so the send log shows a
   // name rather than an address. A missing link is survivable — the log falls back
   // to the email — so it must not stop the grant.
-  const { data: person } = await db
+  const { data: candidates } = await db
     .from('people')
-    .select('id')
-    .ilike('email', lowered)
-    .limit(1)
-    .maybeSingle()
+    .select('id, email')
+    .ilike('email', escapeLike(lowered))
+    .limit(20)
 
-  const personId = (person?.id as string | null) ?? null
+  const personId =
+    exactEmail((candidates ?? []) as { id: string; email: string | null }[], lowered)?.id ?? null
 
   // `ignoreDuplicates` matters: two requests can arrive together on first sign-in
   // — a page and its data fetch — and both would find the same open invitation.

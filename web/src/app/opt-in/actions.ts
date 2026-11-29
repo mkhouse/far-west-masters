@@ -17,14 +17,15 @@
  * made to a member should not depend on an officer being at a screen.
  *
  * With no match, the submission waits for the review queue. Nothing is created and
- * nothing is sent: an unmatched submission is a question for a human.
+ * nothing is sent: an unmatched submission is a question for a human. So is one that
+ * would undo a STOP or replace an email address — see lib/opt-in-rules.ts.
  */
 
 import { redirect } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { toE164 } from '@/lib/phone'
 import { sendIntro } from '@/lib/intro'
-import { resolveEmail } from '@/lib/opt-in-review'
+import { decideOptIn, tooLong } from '@/lib/opt-in-rules'
 
 /** How recently the same number must have submitted to be treated as a repeat. */
 const DUPLICATE_WINDOW_MINUTES = 10
@@ -53,6 +54,9 @@ export async function submitOptIn(formData: FormData) {
   if (!phoneRaw) fail('Please give a mobile number.')
   // The checkbox is the consent. Without it there is nothing to record.
   if (!consented) fail('Please tick the box to consent to SMS messaging.')
+  if (tooLong({ first_name: first, last_name: last, email, phone: phoneRaw, usssa: usssaRaw })) {
+    fail('One of those answers is too long. Please check and try again.')
+  }
 
   const phone = toE164(phoneRaw)
   // The letter prefix on a USSA number is dropped, as everywhere else.
@@ -85,66 +89,50 @@ export async function submitOptIn(formData: FormData) {
         .maybeSingle()
     : { data: null }
 
+  // What this may change, and whether it waits for an officer: lib/opt-in-rules.ts.
+  // The form never clears a STOP and never replaces an email address, because it
+  // cannot tell the member from somebody who knows their number.
+  const usssaNumber = usssa ? Number(usssa) : null
+  const now = new Date().toISOString()
+  const decision = member
+    ? decideOptIn(member, { email, usssa: usssaNumber }, now)
+    : null
+  const linked = decision?.status === 'linked'
+
   const { data: submission } = await db
     .from('opt_in_submissions')
     .insert({
       first_name: first,
       last_name: last,
       email,
-      usssa: usssa ? Number(usssa) : null,
+      usssa: usssaNumber,
       phone_raw: phoneRaw,
       phone,
       consented,
-      status: member ? 'linked' : 'pending',
-      person_id: member?.id ?? null,
-      linked_at: member ? new Date().toISOString() : null,
-      match_method: member ? 'phone' : null,
+      status: linked ? 'linked' : 'pending',
+      person_id: linked ? member!.id : null,
+      linked_at: linked ? now : null,
+      match_method: linked ? 'phone' : null,
     })
     .select('id')
     .single()
 
-  if (!member) {
+  if (!member || !decision) {
     // Held for review. Deliberately says nothing about whether they were
     // recognised — a public form should not report who is or is not a member.
     redirect('/opt-in?done=1')
   }
 
   // --- record consent ---
-  //
-  // opt_in_at is only set if it was not already: the first consent is the one that
-  // matters, and its date is the one worth keeping. Re-submitting does not reset it.
-  const updates: Record<string, unknown> = { updated_at: new Date().toISOString() }
-  if (!member.opt_in_at) updates.opt_in_at = new Date().toISOString()
-  // Somebody who previously texted STOP and has now filled in the form has plainly
-  // changed their mind. That is a clearer signal than the old opt-out.
-  if (member.opted_out_at) updates.opted_out_at = null
-  // Fill a missing USSA number from the form while we have it.
-  if (!member.usssa && usssa) updates.usssa = Number(usssa)
-
-  // The address they have just given us WINS over the one on file, even when we
-  // already hold one (Melissa, 2026-08-16).
-  //
-  // Same principle as the phone number: a member typing into a form headed "register
-  // your mobile number" is making a direct, current statement, and that beats a value
-  // imported from AdminSkiRacing or carried over from Airtable years ago.
-  //
-  // Until now the form recorded the address in opt_in_submissions and never touched
-  // the member record, so a member updating their email here was silently ignored —
-  // and the membership import would then offer to "correct" it back to ASR's.
-  //
-  // No separate audit note: the submission row already holds what they gave and when.
-  const decidedEmail = resolveEmail({ email: (member.email as string) ?? null }, { email })
-  if (decidedEmail.email && decidedEmail.email !== member.email) {
-    updates.email = decidedEmail.email
+  if (decision.updates) {
+    await db.from('people').update(decision.updates).eq('id', member.id)
   }
-
-  await db.from('people').update(updates).eq('id', member.id)
 
   // --- send the intro text ---
   //
   // Only when they have not had one. The intro is what completes consent, and
   // sending it twice to somebody re-submitting the form would be noise.
-  if (!member.intro_sent_at && !member.sms_never) {
+  if (decision.sendIntro) {
     await sendIntro({
       personId: member.id as string,
       phone: phone!,

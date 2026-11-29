@@ -23,6 +23,7 @@ import 'server-only'
 
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { toE164 } from '@/lib/phone'
+import { escapeLike, exactEmail } from '@/lib/email-match'
 
 /** How a submission was matched to a member, in the order the matcher tries. */
 export type MatchMethod = 'phone' | 'email' | 'usssa'
@@ -66,6 +67,8 @@ export interface PendingSubmission extends Submission {
    * failure this whole module is arranged to avoid.
    */
   phoneChange: PhoneDecision | null
+  /** What linking would do to the member's email. Same reasoning as phoneChange. */
+  emailChange: EmailDecision | null
 }
 
 const PERSON_COLUMNS =
@@ -111,10 +114,11 @@ export async function findMatch(
     const { data } = await db
       .from('people')
       .select(PERSON_COLUMNS)
-      .ilike('email', email)
-      .limit(1)
-      .maybeSingle()
-    if (data) return { person: data as unknown as MatchedPerson, matchedBy: 'email' }
+      .ilike('email', escapeLike(email))
+      .limit(20)
+    // The query only narrows; this decides. See lib/email-match.ts.
+    const person = exactEmail((data ?? []) as unknown as MatchedPerson[], email)
+    if (person) return { person, matchedBy: 'email' }
   }
 
   if (sub.usssa) {
@@ -157,6 +161,7 @@ export async function listPending(): Promise<PendingSubmission[]> {
       match: found?.person ?? null,
       matchedBy: found?.matchedBy ?? null,
       phoneChange: found ? resolvePhone(found.person, sub) : null,
+      emailChange: found ? resolveEmail(found.person, sub) : null,
     })
   }
 
@@ -226,23 +231,23 @@ export interface EmailDecision {
 /**
  * Which email address wins when the form disagrees with the record.
  *
- * THE FORM WINS, including over an address we already hold (Melissa, 2026-08-16).
+ * THE FORM WINS, once an officer has looked (Melissa, 2026-08-16 and 2026-11-29).
  * Same principle as resolvePhone: a member typing into the opt-in form is making a
  * direct, current statement, and that beats anything imported from AdminSkiRacing or
- * carried across from Airtable years ago.
+ * carried across from Airtable years ago. The form itself no longer applies it —
+ * anyone who knows a member's number could have typed it. See lib/opt-in-rules.ts.
  *
  * Until this existed the form recorded the address in opt_in_submissions and never
  * touched the member record, so a member updating their email through the form was
  * silently ignored — and the membership import would then offer to "correct" their
  * new address back to the stale one ASR held.
  *
- * No officer override here, unlike the phone. A mistyped number means an intro text
- * goes nowhere and the member is stranded; a mistyped email is corrected the next
- * time they submit the form, and costs nothing in the meantime.
+ * `keepExisting` is the officer's override, for an address that looks wrong.
  */
 export function resolveEmail(
   person: { email: string | null },
-  sub: { email: string }
+  sub: { email: string },
+  keepExisting = false
 ): EmailDecision {
   const submitted = sub.email.trim()
 
@@ -252,6 +257,8 @@ export function resolveEmail(
   }
   // Filling a blank is not replacing anything, so it is not reported as a change.
   if (!person.email) return { email: submitted, changed: false, from: null }
+
+  if (keepExisting) return { email: person.email, changed: false, from: null }
 
   return { email: submitted, changed: true, from: person.email }
 }

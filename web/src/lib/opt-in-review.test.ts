@@ -40,12 +40,17 @@ vi.mock('./supabase/admin', () => ({
           filters.push((p) => p[col] === val)
           return chain
         },
-        // No wildcards are used against this column, so ilike is case-insensitive
-        // equality — which is what the real query means by it.
+        // A real pattern match, wildcards included: `%`, `_` and PostgREST's `*`,
+        // with backslash escapes. Equality here would hide the one bug that matters,
+        // a stranger's `%@%` matching whichever member comes first.
         ilike: (col: string, val: string) => {
-          filters.push(
-            (p) => String(p[col] ?? '').toLowerCase() === String(val).toLowerCase()
-          )
+          const source = String(val).replace(/\\([\s\S])|[\s\S]/g, (m, escaped) => {
+            if (escaped === undefined && (m === '%' || m === '*')) return '.*'
+            if (escaped === undefined && m === '_') return '.'
+            return (escaped ?? m).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+          })
+          const re = new RegExp(`^${source}$`, 'i')
+          filters.push((p) => p[col] != null && re.test(String(p[col])))
           return chain
         },
         limit: () => chain,
@@ -116,6 +121,24 @@ describe('findMatch', () => {
     people = [member({ phone: null, email: 'Ada@Example.COM' })]
     const found = await findMatch(submission({ email: 'ada@example.com', usssa: null }))
     expect(found?.matchedBy).toBe('email')
+  })
+
+  // Typed by a stranger on a public form. Any of these used to match a member, and
+  // linking would then have put the stranger's phone number on that record.
+  it.each(['%@%', '*@*', '_da@example.com', 'ada@%', '*'])(
+    'does not let %s match anybody',
+    async (email) => {
+      people = [member({ phone: '+15305559999' })]
+      expect(await findMatch(submission({ email, usssa: null }))).toBeNull()
+    }
+  )
+
+  it('still matches an address containing an underscore', async () => {
+    const decoy = member({ id: 'decoy', phone: null, email: 'adaxl@example.com' })
+    const ada = member({ id: 'ada', phone: null, email: 'ada_l@example.com' })
+    people = [decoy, ada]
+    const found = await findMatch(submission({ email: 'ada_l@example.com', usssa: null }))
+    expect(found?.person.id).toBe('ada')
   })
 
   it('matches on USSA number when neither number nor email is on file', async () => {

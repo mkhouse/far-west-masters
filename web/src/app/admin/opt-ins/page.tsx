@@ -62,8 +62,9 @@ export default async function OptInReviewPage() {
           )}
         </h2>
         <p className="mt-1 text-sm text-neutral-600">
-          Filled in the form and could not be matched to a member automatically.
-          Approving one sends their intro text, which is what completes their consent.
+          Filled in the form and could not be matched to a member automatically, or
+          gave a different email, or had texted STOP. Each card says what linking will
+          do, including whether it sends the intro text.
         </p>
 
         <SubmissionList pending={pending} />

@@ -57,7 +57,21 @@ export function SubmissionCard({
   const [reason, setReason] = useState('')
   const [rejecting, setRejecting] = useState(false)
 
-  const { match, matchedBy, phoneChange } = submission
+  const { match, matchedBy, phoneChange, emailChange } = submission
+
+  // Only what linking will actually do: no intro to somebody who has had one, or
+  // who has texted STOP.
+  const willSendIntro = !!match && !match.intro_sent_at && !match.opted_out_at && !match.sms_never
+  const linkLabel = match
+    ? [
+        `Link to ${match.first_name} ${match.last_name}`,
+        phoneChange?.changed && 'use the new number',
+        emailChange?.changed && 'use the new email',
+        willSendIntro && 'send intro',
+      ]
+        .filter(Boolean)
+        .join(', ')
+    : ''
 
   function run(
     action: (fd: FormData) => Promise<ActionResult>,
@@ -142,6 +156,23 @@ export function SubmissionCard({
         </p>
       )}
 
+      {/* Held for exactly this: the form cannot tell the member from somebody who
+          knows their number, so a person decides. */}
+      {emailChange?.changed && (
+        <p className="mt-2 rounded-md border border-neutral-200 px-3 py-2 text-sm dark:border-neutral-800">
+          On file as <strong>{emailChange.from}</strong>, and this form gives{' '}
+          <strong>{emailChange.email}</strong>. If that is unexpected, check with them
+          before using it.
+        </p>
+      )}
+
+      {match?.opted_out_at && (
+        <p className="mt-2 rounded-r-md border-l-[3px] border-fwm-amber bg-fwm-amber/10 px-3 py-2 text-sm">
+          They texted STOP. Linking records their consent but sends nothing: they need
+          to text START from their own phone before the club can text them.
+        </p>
+      )}
+
       {result?.error && (
         <p className="mt-3 rounded-md border border-fwm-burgundy/40 bg-fwm-burgundy/5 px-3 py-2 text-sm text-fwm-burgundy">
           {result.error}
@@ -188,11 +219,7 @@ export function SubmissionCard({
                 onClick={() => run(linkSubmission)}
                 className="rounded-md border border-fwm-navy/40 bg-fwm-navy/5 px-3 py-1.5 text-sm font-medium disabled:opacity-40"
               >
-                {pending
-                  ? 'Linking…'
-                  : phoneChange?.changed
-                    ? `Link to ${match.first_name} ${match.last_name}, use the new number, send intro`
-                    : `Link to ${match.first_name} ${match.last_name} and send intro`}
+                {pending ? 'Linking…' : linkLabel}
               </button>
               {/* The escape hatch, offered only when there is something to escape.
                   Until member admin exists (#59) there is no other way to undo a
@@ -205,6 +232,26 @@ export function SubmissionCard({
                   className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm disabled:opacity-40 dark:border-neutral-700"
                 >
                   Link but keep {formatPhone(phoneChange.from)}
+                </button>
+              )}
+              {emailChange?.changed && (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => run(linkSubmission, { keep_email: 'on' })}
+                  className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm disabled:opacity-40 dark:border-neutral-700"
+                >
+                  Link but keep {emailChange.from}
+                </button>
+              )}
+              {phoneChange?.changed && emailChange?.changed && (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => run(linkSubmission, { keep_phone: 'on', keep_email: 'on' })}
+                  className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm disabled:opacity-40 dark:border-neutral-700"
+                >
+                  Link but keep both
                 </button>
               )}
             </>

@@ -60,6 +60,7 @@ export async function linkSubmission(formData: FormData): Promise<ActionResult> 
   // The officer's override, for a number that is visibly a typo. Absent by default:
   // the form's number wins unless somebody says otherwise. See resolvePhone.
   const keepExistingPhone = formData.get('keep_phone') === 'on'
+  const keepExistingEmail = formData.get('keep_email') === 'on'
 
   const sub = await getSubmission(id)
   if (!sub) return { ok: false, error: 'That submission has already been dealt with.' }
@@ -86,14 +87,13 @@ export async function linkSubmission(formData: FormData): Promise<ActionResult> 
   // member's decision would make the record wrong.
   const updates: Record<string, unknown> = { updated_at: new Date().toISOString() }
   if (!person.opt_in_at) updates.opt_in_at = sub.created_at
-  // Somebody who previously texted STOP and has now filled in the form has plainly
-  // changed their mind. That is a clearer signal than the old opt-out.
-  if (person.opted_out_at) updates.opted_out_at = null
+  // A STOP is not cleared here either. Only a START text does that, because only the
+  // phone itself can send one. See lib/opt-in-rules.ts.
   if (!person.usssa && sub.usssa) updates.usssa = sub.usssa
 
-  // The email from the form wins, as on the automatic path: it is the member's own,
-  // most recent statement of where to reach them.
-  const decidedEmail = resolveEmail(person, sub)
+  // The email from the form wins unless the officer says otherwise. This is the only
+  // path that replaces one: the form holds a different address for this decision.
+  const decidedEmail = resolveEmail(person, sub, keepExistingEmail)
   if (decidedEmail.email && decidedEmail.email !== person.email) {
     updates.email = decidedEmail.email
   }
@@ -310,6 +310,7 @@ async function introduce(opts: {
     id: string
     phone: string | null
     intro_sent_at?: string | null
+    opted_out_at?: string | null
     sms_never?: boolean
     first_name: string
     last_name: string
@@ -319,6 +320,10 @@ async function introduce(opts: {
 }): Promise<string> {
   const { person, submissionId, officer } = opts
 
+  // First, because it is the one the officer has to act on.
+  if (person.opted_out_at) {
+    return 'No text sent — they texted STOP. They need to text START from their phone first.'
+  }
   if (person.intro_sent_at) return 'They had already been sent an intro text.'
   if (person.sms_never) return 'No text sent — this person is suppressed.'
   if (!person.phone) return 'No text sent — no phone number on record.'
