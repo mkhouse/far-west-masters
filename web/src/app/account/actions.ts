@@ -12,6 +12,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireAppUser } from '@/lib/auth'
+import { safePath } from '@/lib/safe-path'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { toE164 } from '@/lib/phone'
 
@@ -26,7 +27,7 @@ import { toE164 } from '@/lib/phone'
 export async function setContactPhone(formData: FormData) {
   const appUser = await requireAppUser()
 
-  const next = String(formData.get('next') ?? '') || '/account'
+  const next = safePath(String(formData.get('next') ?? ''), '/account')
   const raw = String(formData.get('contact_phone') ?? '').trim()
 
   const fail = (msg: string) =>

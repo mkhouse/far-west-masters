@@ -36,7 +36,9 @@ export async function AppHeader() {
   //
   // A few extra queries on every signed-in page, and the price of a queue being
   // noticed at all rather than only by whoever remembers to look.
-  const waitingCount = await countWaiting()
+  //
+  // Officers only: a session without a grant has no business with the number.
+  const waitingCount = appUser ? await countWaiting() : 0
 
   return (
     // White, not the page grey: the bar needs to read as a fixed frame around the

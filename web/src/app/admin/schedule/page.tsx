@@ -19,7 +19,8 @@ import { parseSchedule } from '@/lib/schedule-parse'
 import { buildScheduleDiff, scheduleFingerprint } from '@/lib/schedule-import'
 import { archivedSeasons, fromArchive, fromLive, SCHEDULE_URL, type SourceKind } from '@/lib/schedule-source'
 import { formatRaceDate } from '@/lib/races'
-import { applySchedule, createSeason, existingRacesFor, setActiveSeason } from './actions'
+import { existingRacesFor } from '@/lib/existing-races'
+import { applySchedule, createSeason, setActiveSeason } from './actions'
 import { SubmitButton } from '../../submit-button'
 
 export default async function SchedulePage({

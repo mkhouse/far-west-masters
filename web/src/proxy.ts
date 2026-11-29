@@ -10,8 +10,8 @@
  *    cannot write cookies. Middleware runs before them and can, so refreshing here
  *    is what stops officers being silently logged out mid-task.
  *
- * 2. **Gate the officer areas.** Anything under /admin, /process or /messages
- *    requires a signed-in user.
+ * 2. **Gate the officer areas.** Anything in lib/protected-paths.ts requires a
+ *    signed-in user.
  *
  * Note what this deliberately does NOT do: decide whether someone is *authorized*.
  * Middleware only establishes that a valid session exists. Roles are checked in the
@@ -22,6 +22,7 @@
 
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { isProtectedPath } from '@/lib/protected-paths'
 import { allowedOnOptInHost, isOptInHost } from '@/lib/opt-in-host'
 import {
   OFFICER_ORIGIN,
@@ -30,15 +31,6 @@ import {
   isVercelProductionHost,
   routeOnResultsHost,
 } from '@/lib/hosts'
-
-/**
- * Paths that require a signed-in officer. Everything else is public.
- *
- * `/members` is here because it shows member contact details. Forgetting to add a
- * path is the failure mode to watch for: a new route is public by default, and
- * nothing complains.
- */
-const PROTECTED = ['/admin', '/process', '/messages', '/members']
 
 /**
  * The hostname that serves nothing but the opt-in form:
@@ -182,7 +174,7 @@ export async function proxy(request: NextRequest) {
   } = await supabase.auth.getUser()
 
   const path = request.nextUrl.pathname
-  const needsAuth = PROTECTED.some((p) => path === p || path.startsWith(`${p}/`))
+  const needsAuth = isProtectedPath(path)
 
   if (needsAuth && !user) {
     const signIn = request.nextUrl.clone()

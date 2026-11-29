@@ -13,6 +13,7 @@
 
 import Link from 'next/link'
 import { requireAppUser } from '@/lib/auth'
+import { safePath } from '@/lib/safe-path'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { formatPhone } from '@/lib/format'
 import { clearContactPhone, setContactPhone } from './actions'
@@ -51,7 +52,7 @@ export default async function AccountPage({
     firstName = (person?.first_name as string | null) ?? null
   }
 
-  const returnTo = next && next.startsWith('/') ? next : undefined
+  const returnTo = safePath(next, '') || undefined
 
   return (
     <main className="mx-auto max-w-2xl px-6 py-12">
