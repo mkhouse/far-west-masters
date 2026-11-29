@@ -13,7 +13,9 @@
     "./time": "./src/time.ts",
     "./types": "./src/types.ts",
     "./parseLiveTiming": "./src/parseLiveTiming.ts",
-    "./scorePreliminary": "./src/scorePreliminary.ts"
+    "./scorePreliminary": "./src/scorePreliminary.ts",
+    "./comparePreliminary": "./src/comparePreliminary.ts",
+    "./scoreOfficial": "./src/scoreOfficial.ts"
   },
   "scripts": {
     "parity": "tsx bin/parity-report.ts",

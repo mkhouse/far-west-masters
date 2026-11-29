@@ -170,10 +170,19 @@ export function parseAceResults(html: string): ParsedRace {
         ? parseFloat(rpRaw)
         : null
 
+    // Open class names carry an age-class suffix: 'Hejna, Ethan (M01)'. Kept as
+    // `openAgeClass` because an Open racer's age-class result is stored too
+    // (decided 2026-11-28); W is written F, as everywhere else.
+    const suffix = name.match(/\s*\(([MWF])(\d+)\)\s*$/)
+    const openAgeClass =
+      current.isOpenClass && suffix
+        ? `${suffix[1] === 'M' ? 'M' : 'F'}${suffix[2]}`
+        : null
+
     results.push({
       publishedPosition,
-      // Open class names carry an age-class suffix: 'Hejna, Ethan (M01)'
       name: name.replace(/\s*\([MWF]\d+\)\s*$/, '').trim(),
+      openAgeClass,
       gender: current.gender,
       ageClass: current.ageClass,
       classLabel: currentLabel,

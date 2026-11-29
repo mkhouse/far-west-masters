@@ -117,6 +117,12 @@ export interface RaceResult {
    * age class, and are excluded from age-class scoring entirely.
    */
   isOpenClass: boolean
+  /**
+   * An Open racer's own age class, from ACE's name suffix ('Hejna, Ethan (M01)'
+   * → 'M01'). Null for everyone else, and for an Open racer printed without
+   * one. Not set by live-timing, whose parser carries the age class directly.
+   */
+  openAgeClass?: string | null
 
   /** Run times as strings; null when the race/format has no such run */
   run1: string | null

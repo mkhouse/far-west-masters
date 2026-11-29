@@ -114,8 +114,8 @@ const GROUPS: Group[] = [
       },
       {
         href: '/admin/results',
-        title: 'Preliminary results',
-        description: 'Fetched from live-timing. Preview first; nothing is saved until you import.',
+        title: 'Results',
+        description: 'Preliminary from live-timing, official from ACE. Preview first; nothing is saved until you import.',
       },
     ],
   },

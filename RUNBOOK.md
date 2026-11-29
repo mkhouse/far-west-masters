@@ -211,8 +211,9 @@ computed dates, and a disagreement stops the row.
 
 ### Race day
 
-1. Open **/admin/results**. Only races with a live-timing id are listed; set a
-   missing one on **/admin/live-timing** first.
+1. Open **/admin/results**. A race is listed once it has a live-timing id or has
+   happened; a race with no id has no preliminary import, so set it on
+   **/admin/live-timing** first.
 2. **Preview** the race. This fetches live-timing now, then parses and scores the race,
    and shows every row that would be written. It writes nothing.
 3. Read the preview. It gives the count of finishers, Open Class racers and
@@ -264,11 +265,56 @@ should say *who raced may still change* rather than cast doubt on the times.
 
 ### When the official file arrives
 
-1. Import it as **official**.
-2. **Review the diff against the preliminary import.** Non-starters disappearing is
-   routine. A time correction, an unexplained removal, or a class change deserves a
-   look before publishing.
-3. Publish. Standings recalculate.
+ACE posts each race to `classic.farwestmasters.org`, linked from the season's page
+(`/raceinfo/<ending year>/results`). Each race is three files; the **ByClass** one is
+imported.
+
+1. On **/admin/results**, under the race's **Official** heading, press **Find the ACE
+   file**. It lists every ByClass file ACE has posted for that date. If there is
+   none, ACE has not posted yet.
+2. **Pick the file that is this race.** On a day with more than one race (Mammoth
+   ran two super-Gs on 23 Jan 2026, `1of4` and `2of4`) the number is ACE's order
+   for the weekend. The app checks the date, not which race of the day it is, so
+   choosing between them is your call. Use **open** to look at the file if unsure.
+3. **Preview** and read the comparison with the preliminary import:
+   - *Non-starters dropped* is routine and only counted.
+   - **Class changed** is usually an Open election made after live-timing's start
+     list closed (Bernard Cup 2026: Yaun, Garrett, M5 → Open).
+   - **Time corrected**, **status changed** (an overturned or new DSQ), **started
+     then missing**, and **added** each deserve a look before you import.
+4. **Import official results.** Like the preliminary import, it fetches again and
+   imports only if nothing changed since the preview. The comparison you reviewed
+   is stored with the import (`race_imports.comparison`), and the race becomes
+   **official**. The preliminary rows are kept for the record.
+
+Importing again replaces the official rows, for when ACE posts a correction. A race
+with no preliminary import can still be imported, without a comparison.
+
+**The import refuses**, and lists every reason, when:
+
+- the race is canceled, or the season's scoring rules are not set;
+- the file is not a ByClass file for this race's date;
+- the file has one run and the schedule says two, or the other way round — it is
+  probably a different race;
+- the file has no racers, a section the importer does not recognise, or one name
+  twice;
+- **any racer's race points differ from what ACE printed by more than 0.01.** The
+  engine scores the race from the times and checks every point against ACE's.
+  Exactly 0.01 is a known rounding difference; anything larger means the race's
+  factor or discipline is wrong. Across every 2025 and 2026 race (28 races, 1,479
+  racers) there was no larger difference.
+
+**Matching people.** ACE prints names only, no USSA numbers. A racer is matched
+first through the same race's preliminary row (which was matched by USSA number),
+otherwise only when exactly one member has that name. Anyone else is imported with
+no member attached and listed in the preview. That's the safe direction: a wrong
+match merges two people's results.
+
+Open Class racers are stored as in the preliminary import: their real age class,
+taken from ACE's name suffix (`Hejna, Ethan (M01)`), with both results.
+
+Not built yet: recomputing season standings from these rows, and showing them
+publicly.
 
 ### Sending a text
 

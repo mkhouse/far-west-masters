@@ -32,7 +32,9 @@ export function ResultsImport({ raceId, official }: { raceId: string; official: 
           {previewing ? 'Fetching…' : preview ? 'Preview again' : 'Preview'}
         </button>
         {official && (
-          <span className="text-sm text-neutral-600">Official results are in.</span>
+          <span className="text-sm text-neutral-600">
+            Official results are in; preliminary can no longer be imported.
+          </span>
         )}
         {preview && !preview.ok && (
           <span className="text-sm text-fwm-burgundy">{preview.error}</span>
@@ -98,7 +100,7 @@ export function ResultsImport({ raceId, official }: { raceId: string; official: 
   )
 }
 
-function PreviewTable({ rows }: { rows: PreviewRow[] }) {
+export function PreviewTable({ rows }: { rows: PreviewRow[] }) {
   // Grouped as the results will read: by class, fastest first, non-finishers last.
   const groupOf = (r: PreviewRow) => (r.isOpenClass ? `${r.ageClass[0]}OP` : r.ageClass)
   const rankOf = (r: PreviewRow) => (r.isOpenClass ? r.openRank : r.classRank) ?? 9999

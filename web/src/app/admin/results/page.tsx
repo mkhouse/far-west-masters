@@ -1,18 +1,20 @@
 /**
- * Preliminary results, fetched from live-timing.
+ * Race results: preliminary and official.
  *
  * One race at a time: preview, then import. Nothing is written by a preview,
- * and an import that finds live-timing changed since the preview writes
- * nothing either — see actions.ts.
+ * and an import that finds its source changed since the preview writes
+ * nothing either — see actions.ts and official-actions.ts.
  *
- * Official (ACE) results are a later slice; this page brings in what
- * live-timing has on race day.
+ * Two imports per race: preliminary from live-timing on race day, and official
+ * from ACE when its file is posted. The official preview compares the two.
  */
 
 import Link from 'next/link'
 import { requireAppUser } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+import { pacificDate } from '@/lib/race-weekends'
 import { ResultsImport } from './results-import'
+import { OfficialImport } from './official-import'
 
 export default async function ResultsPage() {
   await requireAppUser()
@@ -41,23 +43,27 @@ export default async function ResultsPage() {
     live_timing_id: number | null
   }>
 
-  // How many preliminary rows each race already has, in one query.
+  // How many rows of each kind each race already has, in one query.
   const { data: existing } = races.length
     ? await db
         .from('results')
-        .select('race_id')
-        .eq('status', 'preliminary')
+        .select('race_id, status')
         .in(
           'race_id',
           races.map((r) => r.id)
         )
     : { data: [] }
-  const counts = new Map<string, number>()
-  for (const r of (existing ?? []) as Array<{ race_id: string }>) {
-    counts.set(r.race_id, (counts.get(r.race_id) ?? 0) + 1)
+  const counts = new Map<string, { preliminary: number; official: number }>()
+  for (const r of (existing ?? []) as Array<{ race_id: string; status: 'preliminary' | 'official' }>) {
+    const c = counts.get(r.race_id) ?? { preliminary: 0, official: 0 }
+    c[r.status]++
+    counts.set(r.race_id, c)
   }
 
-  const withId = races.filter((r) => r.live_timing_id !== null)
+  // A race is listed once it can have results: it has a live-timing id, or it
+  // has happened. A race with no id can still take its official file.
+  const today = pacificDate()
+  const listed = races.filter((r) => r.live_timing_id !== null || r.date <= today)
 
   return (
     <main className="mx-auto max-w-3xl px-6 py-12">
@@ -68,25 +74,25 @@ export default async function ResultsPage() {
       </p>
 
       <h1 className="mt-4 text-xl font-semibold">
-        Preliminary results{season ? ` · ${season.name}` : ''}
+        Results{season ? ` · ${season.name}` : ''}
       </h1>
       <p className="mt-1 text-sm text-neutral-600">
-        Fetched from live-timing on race day. Preview shows exactly what would be
-        written; nothing is saved until you import, and an import re-checks that
-        live-timing has not changed since you looked.
+        Preliminary results come from live-timing on race day; official results
+        from ACE when its file is posted. Preview shows exactly what would be
+        written. Nothing is saved until you import, and an import re-checks that
+        the source has not changed since you looked.
       </p>
 
-      {withId.length === 0 ? (
+      {listed.length === 0 ? (
         <p className="mt-6 text-sm text-neutral-600">
-          No race has a live-timing id yet.{' '}
+          No race has happened or has a live-timing id yet.{' '}
           <Link href="/admin/live-timing" className="text-fwm-navy underline">
-            Set them on Live-timing ids
+            Live-timing ids
           </Link>
-          .
         </p>
       ) : (
         <ul className="mt-6 space-y-3">
-          {withId.map((race) => (
+          {listed.map((race) => (
             <li
               key={race.id}
               className="rounded-lg border border-neutral-200 bg-surface p-4 dark:border-neutral-800"
@@ -95,21 +101,34 @@ export default async function ResultsPage() {
                 {race.date} &middot; {race.name}
               </p>
               <p className="mt-0.5 text-sm text-neutral-600">
-                Live-timing {race.live_timing_id} &middot; {race.status}
-                {counts.get(race.id)
-                  ? ` · ${counts.get(race.id)} preliminary results imported`
+                {race.status}
+                {race.live_timing_id !== null && <> &middot; live-timing {race.live_timing_id}</>}
+                {counts.get(race.id)?.preliminary
+                  ? ` · ${counts.get(race.id)!.preliminary} preliminary`
                   : ''}
+                {counts.get(race.id)?.official ? ` · ${counts.get(race.id)!.official} official` : ''}
               </p>
-              <ResultsImport raceId={race.id} official={race.status === 'official'} />
+
+              <h3 className="mt-3 text-sm font-medium">Preliminary</h3>
+              {race.live_timing_id !== null ? (
+                <ResultsImport raceId={race.id} official={race.status === 'official'} />
+              ) : (
+                <p className="mt-1 text-sm text-neutral-600">
+                  No live-timing id, so no preliminary import.
+                </p>
+              )}
+
+              <h3 className="mt-4 text-sm font-medium">Official</h3>
+              <OfficialImport raceId={race.id} />
             </li>
           ))}
         </ul>
       )}
 
-      {races.length > withId.length && (
+      {races.length > listed.length && (
         <p className="mt-6 text-sm text-neutral-600">
-          {races.length - withId.length} more races have no live-timing id yet and
-          are not listed.{' '}
+          {races.length - listed.length} races are still to come and have no
+          live-timing id yet, so they are not listed.{' '}
           <Link href="/admin/live-timing" className="text-fwm-navy underline">
             Live-timing ids
           </Link>

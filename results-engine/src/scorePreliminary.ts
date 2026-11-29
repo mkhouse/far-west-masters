@@ -23,7 +23,7 @@
  */
 
 import { calculateScoring } from './scoring'
-import type { PrelimRace, PrelimRacer, RunStatus } from './parseLiveTiming'
+import type { PrelimRace, RunStatus } from './parseLiveTiming'
 import type { Gender, RaceResult } from './types'
 
 /** Bumped whenever this file or the parser changes what a row holds. */
@@ -115,13 +115,7 @@ export function scorePreliminary(
   pointsScale: number[]
 ): ScoredPreliminary {
   const problems: string[] = []
-  const entrants: Array<{
-    racer: PrelimRacer
-    gender: Gender
-    ageClass: string
-    isOpenClass: boolean
-    openOnly: boolean
-  }> = []
+  const entrants: Entrant[] = []
   const seen = new Set<string>()
 
   for (const racer of race.racers) {
@@ -138,28 +132,55 @@ export function scorePreliminary(
     }
     seen.add(racer.normalizedName)
     entrants.push({
-      racer,
+      competitorName: cleanName(racer.name),
+      bib: /^\d+$/.test(racer.bib) ? Number(racer.bib) : null,
+      usssa: usssaDigits(racer.usssa),
       gender: cls.gender,
       ageClass: cls.ageClass,
       isOpenClass: racer.isOpenClass || cls.openOnly,
       openOnly: cls.openOnly,
+      run1: racer.run1 || null,
+      run2: racer.run2 || null,
+      totalSeconds: racer.totalSeconds,
+      totalDisplay: racer.total,
+      status: racer.status,
+      didNotStart: racer.didNotStart,
     })
   }
 
-  const asResult = (
-    e: (typeof entrants)[number],
-    isOpenClass: boolean
-  ): RaceResult => ({
+  return { rows: scoreEntrants(entrants, factor, pointsScale), problems }
+}
+
+/** A racer ready to score: everything a row holds except the scoring. */
+export type Entrant = Omit<
+  PreliminaryRow,
+  'classRank' | 'racePoints' | 'classPoints' | 'openRank' | 'openRacePoints' | 'openClassPoints'
+> & {
+  /** Open with no age class on record (`MOP`): `class_*` stays empty. */
+  openOnly: boolean
+}
+
+/**
+ * Score entrants into rows — the one place the Open Class rule lives, shared
+ * by the preliminary and official imports so they cannot store Open racers
+ * two different ways. See the comment at the top of this file.
+ */
+export function scoreEntrants(
+  entrants: Entrant[],
+  factor: number,
+  pointsScale: number[]
+): PreliminaryRow[] {
+  const asResult = (e: Entrant, isOpenClass: boolean): RaceResult => ({
     publishedPosition: null,
-    name: e.racer.name,
+    name: e.competitorName,
     gender: e.gender,
     ageClass: e.ageClass,
     classLabel: e.ageClass,
     isOpenClass,
-    run1: e.racer.run1 || null,
-    run2: e.racer.run2 || null,
-    result: e.racer.total ?? e.racer.status ?? 'DNS',
-    totalSeconds: e.racer.totalSeconds,
+    run1: e.run1,
+    run2: e.run2,
+    result: e.totalDisplay ?? e.status ?? 'DNS',
+    totalSeconds: e.totalSeconds,
     publishedRacePoints: null,
   })
 
@@ -177,7 +198,7 @@ export function scorePreliminary(
       .filter((e) => !e.isOpenClass && e.ageClass === ageClass)
       .map((e) => asResult(e, false))
 
-  const rows = entrants.map((e, i): PreliminaryRow => {
+  return entrants.map((e, i): PreliminaryRow => {
     const s = counted[i]!
     let classRank = s.classRank
     let racePoints = s.racePoints
@@ -203,27 +224,7 @@ export function scorePreliminary(
       }
     }
 
-    return {
-      competitorName: cleanName(e.racer.name),
-      bib: /^\d+$/.test(e.racer.bib) ? Number(e.racer.bib) : null,
-      usssa: usssaDigits(e.racer.usssa),
-      gender: e.gender,
-      ageClass: e.ageClass,
-      isOpenClass: e.isOpenClass,
-      run1: e.racer.run1 || null,
-      run2: e.racer.run2 || null,
-      totalSeconds: e.racer.totalSeconds,
-      totalDisplay: e.racer.total,
-      status: e.racer.status,
-      didNotStart: e.racer.didNotStart,
-      classRank,
-      racePoints,
-      classPoints,
-      openRank,
-      openRacePoints,
-      openClassPoints,
-    }
+    const { openOnly: _openOnly, ...row } = e
+    return { ...row, classRank, racePoints, classPoints, openRank, openRacePoints, openClassPoints }
   })
-
-  return { rows, problems }
 }

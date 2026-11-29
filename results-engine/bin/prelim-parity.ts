@@ -29,12 +29,8 @@
 import { readFile, writeFile, mkdir, access } from 'node:fs/promises'
 import { join, resolve, dirname } from 'node:path'
 import { parseAceResults } from '../src/parseAce'
-import {
-  normalizeName,
-  parseLiveTiming,
-  type PrelimRacer,
-} from '../src/parseLiveTiming'
-import { timeToSeconds } from '../src/time'
+import { parseLiveTiming } from '../src/parseLiveTiming'
+import { comparePreliminary, emptyCounts, type Outcome } from '../src/comparePreliminary'
 
 const ARCHIVE =
   process.env.FWM_ARCHIVE_DIR ||
@@ -93,16 +89,6 @@ async function liveTimingRace(id: string): Promise<string> {
 // Comparison
 // ---------------------------------------------------------------------------
 
-/** Mutually exclusive outcomes, so per-race totals always reconcile. */
-type Outcome =
-  | 'identical'        // same class, same times
-  | 'dns_dropped'      // did not start; absent from official, as expected
-  | 'removed'          // in preliminary, gone from official, and NOT a DNS
-  | 'added'            // in official but not preliminary
-  | 'class_changed'    // age class or Open-class assignment differs
-  | 'time_changed'     // total time differs
-  | 'status_changed'   // finished vs did-not-finish differs
-
 interface RaceComparison {
   season: string
   file: string
@@ -115,15 +101,7 @@ interface RaceComparison {
   incomplete?: boolean
 }
 
-const EMPTY_COUNTS = (): Record<Outcome, number> => ({
-  identical: 0,
-  dns_dropped: 0,
-  removed: 0,
-  added: 0,
-  class_changed: 0,
-  time_changed: 0,
-  status_changed: 0,
-})
+const EMPTY_COUNTS = emptyCounts
 
 async function compareRace(
   season: string,
@@ -133,123 +111,15 @@ async function compareRace(
   const raw = await liveTimingRace(ltId)
   if (!raw) return null
 
-  const { racers: prelim, twoRuns } = parseLiveTiming(raw)
+  const parsed = parseLiveTiming(raw)
+  const prelim = parsed.racers
   const officialHtml = await readFile(join(ARCHIVE, season, file), 'latin1')
   const { results: official } = parseAceResults(officialHtml)
   if (!prelim.length || !official.length) return null
 
-  // Live-timing data is not always complete. Sometimes only run 1 was ever
-  // uploaded (e.g. race 292833, "FAR WEST MASTERS DP SL - SL3"), while the
-  // official results carry the full two-run total. Comparing those racer by racer
-  // reports every finisher as a large time change, which is meaningless — the
-  // preliminary data simply is not the same race yet.
-  //
-  // This matters operationally too: announcing from preliminary results while
-  // run 2 is missing would be announcing half a race.
-  const officialTwoRuns = official.some((r) => r.run2 && r.run2.trim() !== '')
-  if (officialTwoRuns && !twoRuns) {
-    return {
-      season, file, ltId,
-      prelimCount: prelim.length,
-      officialCount: official.length,
-      counts: EMPTY_COUNTS(),
-      details: [],
-      incomplete: true,
-    }
-  }
-
-  const prelimByName = new Map(prelim.map((r) => [normalizeName(r.name), r]))
-  const officialByName = new Map(official.map((r) => [normalizeName(r.name), r]))
-
-  const counts = EMPTY_COUNTS()
-  const details: string[] = []
-
-  // Walk the preliminary roster first: everyone who was expected to race.
-  for (const [key, p] of prelimByName) {
-    const o = officialByName.get(key)
-
-    if (!o) {
-      if (p.didNotStart) counts.dns_dropped++
-      else {
-        counts.removed++
-        details.push(`removed: ${p.name} [${p.ageClass}] present in preliminary, absent from official`)
-      }
-      continue
-    }
-
-    // Compare the class each side actually scored the racer in. Live-timing knows
-    // about Open Class via its OP flag, so a difference here means a genuine
-    // reclassification — typically an Open election made after the start list
-    // closed, which live-timing cannot know about.
-    const prelimClass = p.isOpenClass
-      ? `${p.ageClass.startsWith('F') || p.ageClass.startsWith('W') ? 'F' : 'M'}OP`
-      : p.ageClass
-    const officialClass = o.isOpenClass ? `${o.gender}OP` : o.ageClass
-    const classDiffers = normalizeClass(prelimClass) !== normalizeClass(officialClass)
-
-    // Whether the racer finished has to be judged from the individual runs, not
-    // from the total. Live-timing puts a *time* in `tt` even when a run was
-    // disqualified — a racer with r1=42.93 and r2=DQg23 shows tt=42.93, which
-    // reads as a finish but is really a DSQ. Trusting `tt` reports overturned or
-    // newly-applied disqualifications as ordinary time corrections, which buries
-    // the single most interesting thing a preliminary-to-official diff can show.
-    const isStatus = (run: string) => !!run && /^(DNF|DNS|DSQ|DQ)/i.test(run)
-    const prelimFinished =
-      !isStatus(p.run1) &&
-      // Only judge the second run when the race actually had one.
-      (!twoRuns || !isStatus(p.run2))
-    const officialFinished = o.totalSeconds !== null
-
-    if (prelimFinished !== officialFinished) {
-      counts.status_changed++
-      details.push(
-        `status: ${p.name} preliminary=${prelimFinished ? 'finished' : p.rawTotal || 'no time'} ` +
-          `official=${officialFinished ? 'finished' : o.result}`
-      )
-      continue
-    }
-
-    if (classDiffers) {
-      counts.class_changed++
-      details.push(`class: ${p.name} preliminary=${prelimClass} official=${officialClass}`)
-      continue
-    }
-
-    // Compute the total from the runs rather than trusting `tt`.
-    //
-    // live-timing's `tt` is not dependable: in some races it holds the combined
-    // time, in others only run 1 even when both runs were completed (race 197855,
-    // Buttenberg: r1=49.53 r2=51.23 but tt=49.53, against an official 1:40.76).
-    // The original FWM paste parser already recomputed totals from the runs for
-    // this reason; the same caution applies to the data endpoint.
-    const r1 = timeToSeconds(p.run1)
-    const r2 = twoRuns ? timeToSeconds(p.run2) : null
-    const pSecs = twoRuns
-      ? r1 !== null && r2 !== null ? r1 + r2 : null
-      : r1
-    if (pSecs !== null && o.totalSeconds !== null && Math.abs(pSecs - o.totalSeconds) > 0.005) {
-      counts.time_changed++
-      // Report the recomputed total that was actually compared, not the raw `tt`
-      // field — printing `tt` here made the differences look far larger than they
-      // are, because `tt` is sometimes only run 1.
-      details.push(
-        `time: ${p.name} preliminary=${pSecs.toFixed(2)} official=${o.totalSeconds.toFixed(2)} ` +
-          `(runs ${p.run1}${twoRuns ? ' + ' + p.run2 : ''}; tt=${p.rawTotal || '-'})`
-      )
-      continue
-    }
-
-    counts.identical++
-  }
-
-  // Anyone in the official results who was not on the preliminary roster.
-  for (const [key, o] of officialByName) {
-    if (!prelimByName.has(key)) {
-      counts.added++
-      details.push(`added: ${o.name} [${o.ageClass}] in official, absent from preliminary`)
-    }
-  }
-
+  // The comparison itself lives in ../src/comparePreliminary.ts, so the
+  // importer's review screen and this report cannot drift apart.
+  const { counts, differences, incomplete } = comparePreliminary(parsed, official)
   return {
     season,
     file,
@@ -257,19 +127,11 @@ async function compareRace(
     prelimCount: prelim.length,
     officialCount: official.length,
     counts,
-    details,
+    details: differences.map((d) => d.detail),
+    ...(incomplete ? { incomplete: true } : {}),
   }
 }
 
-/** 'M8' and 'M08' are the same class written two ways. */
-function normalizeClass(c: string): string {
-  const m = c.match(/^([MWF])(\d+)$/i)
-  if (m) {
-    const g = m[1]!.toUpperCase() === 'W' ? 'F' : m[1]!.toUpperCase()
-    return `${g}${parseInt(m[2]!, 10)}`
-  }
-  return c.toUpperCase().replace(/^W/, 'F')
-}
 
 // ---------------------------------------------------------------------------
 async function main() {
